@@ -11,7 +11,7 @@ export default async function AdminRefundsPage() {
 
   const { data: rawPayments } = await supabase
     .from('payments')
-    .select('id, reference, event_id, user_id, amount, refund_status, refund_reference, refunded_at, refund_error, created_at')
+    .select('id, reference, event_id, user_id, amount, status, refund_status, refund_reference, refunded_at, refund_error, created_at')
     .not('refund_status', 'is', null)
     .neq('refund_status', 'success')
     .order('created_at', { ascending: false })

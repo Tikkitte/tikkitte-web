@@ -1,13 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { formatGhs } from '@/lib/aria-tables'
 import { getFloorPlanVenue, type FloorPlanVenueKey } from '@/lib/floor-plan-venues'
 import FloorPlanSvg, { UNAVAILABLE_TABLE_FILL, type TableStyle } from '@/components/floor-plans/FloorPlanSvg'
 import type { TablePackage } from '@/lib/types'
-import TableContact from './TableContact'
+import TableCheckout from './TableCheckout'
+import { serviceFeeBpsFromPercent } from '@/lib/checkout-pricing'
 
 // "Gallery" palette — warm paper background, ink hairlines, teal accent —
 // matching tikkitte-web/design/GuestPageGallery.tsx so the guest booking
@@ -20,6 +21,8 @@ type Props = {
   eventSlug: string
   eventName: string
   initialPackages: TablePackage[]
+  initialDepositCountsTowardMinSpend: boolean
+  initialServiceFeeBps: number
 }
 
 function normalizePackages(packages: TablePackage[]) {
@@ -32,11 +35,16 @@ function normalizePackages(packages: TablePackage[]) {
   }))
 }
 
-export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, eventName, initialPackages }: Props) {
+export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, eventName, initialPackages, initialDepositCountsTowardMinSpend, initialServiceFeeBps }: Props) {
   const venue = getFloorPlanVenue(venueKey)
   const [packages, setPackages] = useState(() => normalizePackages(initialPackages))
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selectedIdRef = useRef<string | null>(null)
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState(false)
+  const [checkoutLoading, setCheckoutLoading] = useState(false)
+  const [depositCounts, setDepositCounts] = useState(initialDepositCountsTowardMinSpend)
+  const [serviceFeeBps, setServiceFeeBps] = useState(initialServiceFeeBps)
 
   const packageByCode = useMemo(
     () => new Map(packages.map((table) => [table.table_code, table])),
@@ -44,31 +52,44 @@ export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, e
   )
   const selected = packages.find((table) => table.id === selectedId) ?? null
 
+  const updateSelection = useCallback((id: string | null) => {
+    selectedIdRef.current = id
+    setSelectedId(id)
+  }, [])
+
   const refresh = useCallback(async () => {
     const supabase = createClient()
-    const { data, error } = await supabase.rpc('get_public_event_tables', { p_event_id: eventId })
-    if (error || !data) {
+    const [{ data, error }, terms, fee] = await Promise.all([
+      supabase.rpc('get_public_event_tables', { p_event_id: eventId }),
+      supabase.from('event').select('table_deposit_counts_toward_min_spend').eq('id', eventId).maybeSingle(),
+      supabase.rpc('get_event_service_fee_percent', { p_event_id: eventId }),
+    ])
+    if (error || !data || terms.error || !terms.data || fee.error) {
       setRefreshError(true)
       return
     }
     const next = normalizePackages(data as TablePackage[])
     setPackages(next)
+    setDepositCounts(terms.data.table_deposit_counts_toward_min_spend)
+    setServiceFeeBps(serviceFeeBpsFromPercent(fee.data))
     setRefreshError(false)
-    setSelectedId((current) => {
-      if (!current) return null
-      const currentTable = next.find((table) => table.id === current)
-      return currentTable?.enabled && currentTable.reservation_status === 'available' ? current : null
-    })
-  }, [eventId])
+    const currentTable = next.find((table) => table.id === selectedIdRef.current)
+    if (selectedIdRef.current && (!currentTable?.enabled || currentTable.reservation_status !== 'available')) {
+      updateSelection(null)
+      setSelectionNotice('This table is no longer available. Please choose another.')
+    }
+  }, [eventId, updateSelection])
 
   useEffect(() => {
+    if (checkoutLoading) return
     const interval = window.setInterval(refresh, 15_000)
     return () => window.clearInterval(interval)
-  }, [refresh])
+  }, [refresh, checkoutLoading])
 
   const selectTable = (table: TablePackage | undefined) => {
-    if (!table?.enabled || table.reservation_status !== 'available') return
-    setSelectedId(table.id)
+    if (checkoutLoading || !table?.enabled || table.reservation_status !== 'available') return
+    setSelectionNotice(null)
+    updateSelection(table.id)
   }
 
   return (
@@ -86,7 +107,7 @@ export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, e
         <div className="mb-6 text-center">
           <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#1596B7]">{venue ? `${venue.name} table reservations` : 'Table reservations'}</p>
           <h1 className="mt-2 font-anton text-3xl uppercase text-[#17110E] sm:text-5xl">{eventName}</h1>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-[rgba(23,17,14,0.62)]">Choose an available table, review its package, and contact the event organizer to reserve.</p>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-[rgba(23,17,14,0.62)]">Choose an available table, review its package, and pay the deposit securely through Paystack.</p>
         </div>
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -96,7 +117,7 @@ export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, e
               packages={packages}
               selectedCode={selected?.table_code ?? null}
               onSelect={(code) => selectTable(packageByCode.get(code))}
-              isSelectable={(table) => !!table?.enabled && table.reservation_status === 'available'}
+              isSelectable={(table) => !checkoutLoading && !!table?.enabled && table.reservation_status === 'available'}
               theme="light"
               accentColor={ACCENT}
               getTableStyle={(table, isSelected): TableStyle => {
@@ -118,6 +139,7 @@ export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, e
           </div>
 
           <aside className="rounded-3xl border border-[rgba(23,17,14,0.14)] bg-[#FDFCFA] p-5 lg:sticky lg:top-24">
+            {selectionNotice && <p role="alert" className="mb-4 text-sm text-[#c9503d]">{selectionNotice}</p>}
             {selected ? (
               <>
                 <div className="flex items-start justify-between gap-4">
@@ -125,11 +147,14 @@ export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, e
                     <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1596B7]">Table {selected.table_code}</p>
                     <h2 className="mt-1 text-3xl font-bold text-[#17110E]">{selected.tier_name}</h2>
                   </div>
-                  <button type="button" onClick={() => setSelectedId(null)} className="text-sm text-[rgba(23,17,14,0.45)] hover:text-[#17110E]" aria-label="Clear table selection">×</button>
+                  <button type="button" disabled={checkoutLoading} onClick={() => updateSelection(null)} className="text-sm text-[rgba(23,17,14,0.45)] hover:text-[#17110E] disabled:opacity-40" aria-label="Clear table selection">×</button>
                 </div>
                 <div className="mt-5 space-y-3 text-sm">
-                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">Seats</span><span className="font-semibold text-[#17110E]">Up to {selected.guest_capacity} guests</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">Admission</span><span className="font-semibold text-[#17110E]">One QR admits {selected.guest_capacity}</span></div>
                   <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">Minimum spend</span><span className="font-semibold text-[#17110E]">{formatGhs(selected.min_spend)}</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">Deposit due now</span><span className="font-semibold text-[#1596B7]">{formatGhs(selected.deposit)}</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">Minimum due at venue</span><span className="font-semibold text-[#17110E]">{formatGhs(depositCounts ? Math.max(0, selected.min_spend - selected.deposit) : selected.min_spend)}</span></div>
+                  <p className="text-xs text-[rgba(23,17,14,0.55)]">{depositCounts ? 'Your deposit counts toward the minimum spend.' : 'Your deposit is separate from the minimum spend.'}</p>
                 </div>
                 {selected.bottles.length > 0 && (
                   <div className="mt-5 rounded-2xl border border-[rgba(23,17,14,0.14)] bg-[rgba(23,17,14,0.03)] p-4">
@@ -137,13 +162,13 @@ export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, e
                     <ul className="mt-2 space-y-1 text-sm text-[rgba(23,17,14,0.75)]">{selected.bottles.map((bottle, index) => <li key={`${bottle}-${index}`}>• {bottle}</li>)}</ul>
                   </div>
                 )}
-                <TableContact table={selected} />
+                <TableCheckout key={selected.id} eventId={eventId} eventSlug={eventSlug} table={selected} depositCountsTowardMinSpend={depositCounts} serviceFeeBps={serviceFeeBps} onUnavailable={refresh} onLoadingChange={setCheckoutLoading} />
               </>
             ) : (
               <div className="py-12 text-center">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#1596B7]/30 text-[#1596B7]">⌁</div>
                 <h2 className="mt-4 text-lg font-semibold text-[#17110E]">Choose a table</h2>
-                <p className="mt-2 text-sm leading-6 text-[rgba(23,17,14,0.48)]">Tap any available table on the floor plan to see its details and reserve.</p>
+                <p className="mt-2 text-sm leading-6 text-[rgba(23,17,14,0.48)]">Tap any available table on the floor plan to see its package and deposit.</p>
                 {refreshError && <p className="mt-4 text-xs text-amber-700">Live availability could not refresh. Please try again shortly.</p>}
               </div>
             )}

@@ -4,23 +4,29 @@ import { isValidUUID } from '@/lib/validation'
 import { getFloorPlanVenue } from '@/lib/floor-plan-venues'
 import type { Event, TablePackage } from '@/lib/types'
 import FloorPlanPicker from './FloorPlanPicker'
+import { serviceFeeBpsFromPercent } from '@/lib/checkout-pricing'
+import { eventHasEnded } from '@/lib/event-dates'
 
 export default async function TablesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = await createClient()
   const { data: event } = await supabase
     .from('event')
-    .select('id, slug, name, published, cancelled, floor_plan_venue')
+    .select('id, slug, name, date, end_date, published, cancelled, floor_plan_venue, table_deposit_counts_toward_min_spend')
     .eq(isValidUUID(id) ? 'id' : 'slug', id)
     .eq('published', true)
     .eq('cancelled', false)
     .maybeSingle()
 
   const venue = getFloorPlanVenue(event?.floor_plan_venue)
-  if (!event || !venue) notFound()
+  if (!event || !venue || eventHasEnded(event.date, event.end_date)) notFound()
 
-  const { data: packages, error } = await supabase.rpc('get_public_event_tables', { p_event_id: event.id })
+  const [{ data: packages, error }, fee] = await Promise.all([
+    supabase.rpc('get_public_event_tables', { p_event_id: event.id }),
+    supabase.rpc('get_event_service_fee_percent', { p_event_id: event.id }),
+  ])
   if (error || !packages?.length) notFound()
+  if (fee.error) throw new Error('Could not load table checkout pricing.')
 
   return (
     <FloorPlanPicker
@@ -29,6 +35,8 @@ export default async function TablesPage({ params }: { params: Promise<{ id: str
       eventSlug={event.slug ?? event.id}
       eventName={(event as Pick<Event, 'name'>).name}
       initialPackages={packages as TablePackage[]}
+      initialDepositCountsTowardMinSpend={event.table_deposit_counts_toward_min_spend}
+      initialServiceFeeBps={serviceFeeBpsFromPercent(fee.data)}
     />
   )
 }

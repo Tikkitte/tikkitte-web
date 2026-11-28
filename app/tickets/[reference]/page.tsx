@@ -121,6 +121,7 @@ export default async function TicketPage({ params }: Props) {
         guestCapacity: Number(metadata.guest_capacity ?? 0),
         deposit: Number(metadata.deposit ?? totalAmount),
         minSpend: Number(metadata.min_spend ?? 0),
+        depositCounts: metadata.deposit_counts_toward_min_spend !== false,
       }
     : null
 
@@ -191,6 +192,8 @@ export default async function TicketPage({ params }: Props) {
                     <p className="font-semibold">{tableDetails.tierName}</p>
                     <p>Deposit paid: GHS {tableDetails.deposit.toLocaleString('en-GH')}</p>
                     <p>Minimum spend: GHS {tableDetails.minSpend.toLocaleString('en-GH')}</p>
+                    <p>{tableDetails.depositCounts ? 'Deposit counts toward minimum spend.' : 'Deposit is separate from minimum spend.'}</p>
+                    <p>Minimum due at venue: GHS {(tableDetails.depositCounts ? Math.max(0, tableDetails.minSpend - tableDetails.deposit) : tableDetails.minSpend).toLocaleString('en-GH')}</p>
                   </div>
                 )}
               </div>

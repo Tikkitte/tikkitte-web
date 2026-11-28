@@ -66,7 +66,7 @@ export default function FloorPlanSvg({
     <svg
       viewBox={`0 0 ${venue.canvas.width} ${venue.canvas.height}`}
       className={className ?? 'h-auto w-full'}
-      role="img"
+      role={onSelect ? 'group' : 'img'}
       aria-label={`${venue.name} table layout`}
     >
       <defs>
@@ -96,6 +96,7 @@ export default function FloorPlanSvg({
             tabIndex={selectable ? 0 : undefined}
             aria-label={`${geometry.table_code}, ${tableStateLabel(table)}`}
             aria-pressed={onSelect ? isSelected : undefined}
+            aria-disabled={onSelect ? !selectable : undefined}
             onClick={selectable ? () => onSelect?.(geometry.table_code) : undefined}
             onKeyDown={
               selectable

@@ -1,17 +1,12 @@
-// DORMANT — not imported anywhere. This is the original Paystack-backed
-// table checkout form, kept here in case in-app payment for table
-// reservations gets reconnected later (see FloorPlanPicker.tsx, which now
-// renders TableContact.tsx instead). The matching backend (claim_table_for_payment,
-// release_expired_table_payment, and the table_package_id branches in
-// make-payment/quote-payment/verify-payment/paystack-webhook/reconcile-stuck-payments)
-// is likewise still intact and unused.
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { sanitizeName, validateEmail } from '@/lib/validation'
 import { normalizePhoneNumber, phoneErrorMessage, DEFAULT_PHONE_COUNTRY } from '@/lib/phone'
 import type { TablePackage } from '@/lib/types'
+import { computeServiceFeeMinor, formatMinor, pricingFromBreakdown } from '@/lib/checkout-pricing'
+import { ACKNOWLEDGEMENT_REQUIRED_MESSAGE, acknowledgementMetadata, checkoutAcknowledgement } from '@/lib/checkout-acknowledgement'
 
 const FUNCTIONS_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1`
 
@@ -20,17 +15,27 @@ type Props = {
   eventSlug: string
   table: TablePackage
   onUnavailable: () => void
+  onLoadingChange: (loading: boolean) => void
+  depositCountsTowardMinSpend: boolean
+  serviceFeeBps: number
 }
 
-export default function TableCheckout({ eventId, eventSlug, table, onUnavailable }: Props) {
+export default function TableCheckout({ eventId, eventSlug, table, depositCountsTowardMinSpend, serviceFeeBps, onUnavailable, onLoadingChange }: Props) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const inFlight = useRef(false)
+  const acknowledgement = checkoutAcknowledgement(eventId)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [acknowledgementMissing, setAcknowledgementMissing] = useState(false)
+  const depositMinor = Math.round(Number(table.deposit) * 100)
+  const serviceFeeMinor = computeServiceFeeMinor(depositMinor, serviceFeeBps)
+  const totalMinor = depositMinor + serviceFeeMinor
 
   const checkout = async () => {
-    if (loading) return
+    if (inFlight.current) return
     setError(null)
     const validEmail = validateEmail(email)
     const cleanName = sanitizeName(name)
@@ -38,8 +43,14 @@ export default function TableCheckout({ eventId, eventSlug, table, onUnavailable
     if (!cleanName) return setError('Please enter your name.')
     if (!validEmail) return setError('Please enter a valid email address.')
     if (!cleanPhone) return setError(phoneErrorMessage(phone, DEFAULT_PHONE_COUNTRY))
+    if (acknowledgement && !acknowledged) {
+      setAcknowledgementMissing(true)
+      return setError(ACKNOWLEDGEMENT_REQUIRED_MESSAGE)
+    }
 
+    inFlight.current = true
     setLoading(true)
+    onLoadingChange(true)
     try {
       const supabase = createClient()
       const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously()
@@ -48,11 +59,19 @@ export default function TableCheckout({ eventId, eventSlug, table, onUnavailable
         return
       }
 
-      await supabase.auth.updateUser({
-        data: { email: validEmail, name: cleanName, phone_number: cleanPhone, is_guest: true },
+      const { error: metadataError } = await supabase.auth.updateUser({
+        data: { email: validEmail, name: cleanName, phone_number: cleanPhone, is_guest: true, ...acknowledgementMetadata(acknowledgement) },
       })
-      const { data: refreshed } = await supabase.auth.refreshSession()
-      const accessToken = refreshed.session?.access_token ?? anonData.session.access_token
+      if (metadataError) {
+        setError('Unable to save your checkout details. Please try again.')
+        return
+      }
+      const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession()
+      if (refreshError || !refreshed.session) {
+        setError('Your checkout session expired. Please try again.')
+        return
+      }
+      const accessToken = refreshed.session.access_token
       const { error: profileError } = await supabase.from('user_profile').upsert({
         id: anonData.user.id,
         email: validEmail,
@@ -75,6 +94,22 @@ export default function TableCheckout({ eventId, eventSlug, table, onUnavailable
         setError(quote.message || 'Unable to price this table. Please choose it again.')
         return
       }
+      // A newly issued quote can already differ from the floor plan the
+      // buyer reviewed. Refresh and require another tap before charging it.
+      const quotedPricing = pricingFromBreakdown(quote.breakdown)
+      if (!quotedPricing || quotedPricing.totalMinor !== totalMinor || quotedPricing.serviceFeeMinor !== serviceFeeMinor ||
+          quote.table?.deposit_counts_toward_min_spend !== depositCountsTowardMinSpend ||
+          quote.table?.table_package_id !== table.id ||
+          quote.table?.table_code !== table.table_code ||
+          Number(quote.table?.deposit) !== Number(table.deposit) ||
+          Number(quote.table?.min_spend) !== Number(table.min_spend) ||
+          Number(quote.table?.guest_capacity) !== Number(table.guest_capacity) ||
+          quote.table?.tier_name !== table.tier_name ||
+          JSON.stringify(quote.table?.bottles) !== JSON.stringify(table.bottles)) {
+        onUnavailable()
+        setError('This table’s package changed. Review the updated details and tap Pay again.')
+        return
+      }
 
       const callbackUrl = `${window.location.origin}/e/${eventSlug}/confirmation`
       const paymentResponse = await fetch(`${FUNCTIONS_URL}/make-payment`, {
@@ -86,11 +121,12 @@ export default function TableCheckout({ eventId, eventSlug, table, onUnavailable
           quote_id: quote.quote_id,
           callback_url: callbackUrl,
           phone: cleanPhone,
+          expected_total: totalMinor / 100,
         }),
       })
       const payment = await paymentResponse.json()
       if (!paymentResponse.ok) {
-        if (paymentResponse.status === 409 || payment.code === 'ERR_TABLE_UNAVAILABLE') onUnavailable()
+        if (paymentResponse.status === 409 || payment.code === 'ERR_TABLE_UNAVAILABLE' || payment.code === 'ERR_STALE_TABLE_QUOTE' || payment.code === 'ERR_TOTAL_CHANGED') onUnavailable()
         setError(payment.message || 'Unable to start payment. Please try again.')
         return
       }
@@ -100,7 +136,7 @@ export default function TableCheckout({ eventId, eventSlug, table, onUnavailable
         return
       }
       const paymentUrl = new URL(payment.authorization_url)
-      if (paymentUrl.hostname !== 'checkout.paystack.com') {
+      if (paymentUrl.protocol !== 'https:' || paymentUrl.hostname !== 'checkout.paystack.com' || paymentUrl.username || paymentUrl.password) {
         setError('Unexpected payment redirect. Please try again.')
         return
       }
@@ -108,7 +144,9 @@ export default function TableCheckout({ eventId, eventSlug, table, onUnavailable
     } catch {
       setError('Unable to start payment. Check your connection and try again.')
     } finally {
+      inFlight.current = false
       setLoading(false)
+      onLoadingChange(false)
     }
   }
 
@@ -117,14 +155,45 @@ export default function TableCheckout({ eventId, eventSlug, table, onUnavailable
   return (
     <div className="mt-5 border-t border-[rgba(23,17,14,0.12)] pt-5">
       <h3 className="text-sm font-semibold text-[#17110E]">Your details</h3>
-      <div className="mt-3 grid gap-3">
-        <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" autoComplete="name" />
-        <input className={inputClass} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email address" type="email" autoComplete="email" />
-        <input className={inputClass} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone number" type="tel" autoComplete="tel" />
-      </div>
-      {error && <p className="mt-3 text-sm text-[#c9503d]">{error}</p>}
+      <fieldset disabled={loading} className="mt-3 grid gap-3">
+        <label className="text-xs font-semibold">Full name <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" autoComplete="name" /></label>
+        <label className="text-xs font-semibold">Email address <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email address" type="email" autoComplete="email" /></label>
+        <label className="text-xs font-semibold">Phone number <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone number (or +country code)" type="tel" autoComplete="tel" maxLength={32} /></label>
+        {acknowledgement && (
+          <label
+            className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+              acknowledgementMissing && !acknowledged
+                ? 'border-[#c9503d] bg-[#c9503d]/5'
+                : 'border-[rgba(23,17,14,0.14)] bg-[#F6F4EF]'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              onChange={(event) => {
+                setAcknowledged(event.target.checked)
+                if (event.target.checked && acknowledgementMissing) {
+                  setAcknowledgementMissing(false)
+                  setError(null)
+                }
+              }}
+              className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#1596B7]"
+            />
+            <span className="text-sm leading-relaxed text-[rgba(23,17,14,0.7)]">
+              {acknowledgement.terms}{' '}
+              <span className="font-semibold text-[#17110E]">{acknowledgement.emphasis}</span>
+            </span>
+          </label>
+        )}
+      </fieldset>
+      {error && <p role="alert" className="mt-3 text-sm text-[#c9503d]">{error}</p>}
+      <dl className="mt-4 space-y-2 text-sm">
+        <div className="flex justify-between"><dt>Deposit</dt><dd>{formatMinor(depositMinor)}</dd></div>
+        <div className="flex justify-between"><dt>Service fee</dt><dd>{formatMinor(serviceFeeMinor)}</dd></div>
+        <div className="flex justify-between font-semibold"><dt>Total due now</dt><dd>{formatMinor(totalMinor)}</dd></div>
+      </dl>
       <button type="button" onClick={checkout} disabled={loading} className="mt-4 w-full rounded-full bg-[#1596B7] px-5 py-3.5 text-sm font-bold text-[#FDFCFA] transition-opacity hover:opacity-90 disabled:opacity-50">
-        {loading ? 'Starting secure payment…' : `Pay GHS ${Number(table.deposit).toLocaleString('en-GH')} deposit`}
+        {loading ? 'Starting secure payment…' : `Pay ${formatMinor(totalMinor)}`}
       </button>
     </div>
   )

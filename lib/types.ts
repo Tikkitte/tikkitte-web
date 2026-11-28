@@ -25,6 +25,7 @@ export type Event = {
   maps_link: string | null
   floor_plan_venue: 'aria' | 'enzo' | null
   aria_tables_live: boolean
+  table_deposit_counts_toward_min_spend: boolean
   image: string[] | null
   cancellation_requested_at: string | null
   cancelled: boolean

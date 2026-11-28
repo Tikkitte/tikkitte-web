@@ -12,6 +12,7 @@ import { isValidUUID } from '@/lib/validation'
 import { getFloorPlanVenue } from '@/lib/floor-plan-venues'
 import EventCheckout from './EventCheckout'
 import { serviceFeeBpsFromPercent } from '@/lib/checkout-pricing'
+import { eventHasEnded } from '@/lib/event-dates'
 import EventPreviewGallery from '@/components/EventPreviewGallery'
 import PosterFrame from '@/components/PosterFrame'
 import PosterPlaceholder from '@/components/PosterPlaceholder'
@@ -361,7 +362,7 @@ export default async function PublicEventPage({ params, searchParams }: Props) {
           {/* Ticket checkout */}
           <div className="rounded-[24px] border border-[#E4DFD1] bg-white p-5 shadow-[0_24px_70px_rgba(25,25,23,0.08)]">
             {cancellationRequested ? <p className="text-sm text-[#5F5D54]">Ticket sales for this event are paused.</p> : <>
-            {hasTableReservations && (
+            {hasTableReservations && !eventHasEnded(event.date, event.end_date) && (
               <div className="mb-5 border-b border-[#E7E2D4] pb-5">
                 <Link
                   href={`/e/${event.slug ?? event.id}/tables`}

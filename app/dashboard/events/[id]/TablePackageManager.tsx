@@ -12,6 +12,7 @@ type Props = {
   venue: FloorPlanVenueKey
   initialPackages: TablePackage[]
   initialLive: boolean
+  initialDepositCountsTowardMinSpend: boolean
 }
 
 function normalizePackage(value: TablePackage): TablePackage {
@@ -180,7 +181,7 @@ function PackageEditor({
   )
 }
 
-export default function TablePackageManager({ eventId, venue: venueKey, initialPackages, initialLive }: Props) {
+export default function TablePackageManager({ eventId, venue: venueKey, initialPackages, initialLive, initialDepositCountsTowardMinSpend }: Props) {
   const venue = getFloorPlanVenue(venueKey)
   const venueName = venue?.name ?? 'Venue'
   const [packages, setPackages] = useState(initialPackages.map(normalizePackage))
@@ -189,6 +190,25 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
   const [live, setLive] = useState(initialLive)
   const [togglingLive, setTogglingLive] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [depositCounts, setDepositCounts] = useState(initialDepositCountsTowardMinSpend)
+  const [savingTerms, setSavingTerms] = useState(false)
+
+  const saveDepositTerms = async (next: boolean) => {
+    setSavingTerms(true)
+    setError(null)
+    try {
+      const { data, error } = await createClient().rpc('set_event_table_deposit_terms', {
+        p_event_id: eventId,
+        p_counts_toward_min_spend: next,
+      })
+      if (error || typeof data !== 'boolean') throw new Error('Could not save deposit terms.')
+      setDepositCounts(data)
+    } catch {
+      setError('Could not save deposit terms. Please try again.')
+    } finally {
+      setSavingTerms(false)
+    }
+  }
 
   const booked = packages.filter((table) => table.reservation_status === 'booked')
   const expectedGuests = booked.reduce((sum, table) => sum + table.guest_capacity, 0)
@@ -264,6 +284,14 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
       </div>
 
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      <div className="create-card p-5">
+        <label className="flex items-start gap-3 text-sm font-semibold">
+          <input type="checkbox" checked={depositCounts} disabled={savingTerms} onChange={(event) => saveDepositTerms(event.target.checked)} className="mt-0.5 h-4 w-4" />
+          Deposits count toward minimum spend
+        </label>
+        <p className="mt-2 text-xs text-[var(--tikkitte-ink-soft)]">Applies to all new table bookings for this event. When off, guests pay the deposit in addition to the full minimum spend at the venue. Existing bookings keep their original terms.</p>
+        {savingTerms && <p role="status" className="mt-2 text-xs">Saving…</p>}
+      </div>
       {packages.length > 0 && !live && (
         <p className="mt-3 text-xs text-gray-500">Edit prices, tiers, and bottles below, then click Go live when you&apos;re ready for guests to see and reserve these tables.</p>
       )}

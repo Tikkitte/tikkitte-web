@@ -12,6 +12,7 @@ export type RefundPayment = Pick<
   | 'event_id'
   | 'user_id'
   | 'amount'
+  | 'status'
   | 'refund_status'
   | 'refund_reference'
   | 'refunded_at'
@@ -77,6 +78,7 @@ export default function RefundsClient({ rows }: { rows: RefundAdminRow[] }) {
       <div className="divide-y divide-[var(--tikkitte-cream-border)]">
         {rows.map(({ payment, eventName }) => {
           const failed = payment.refund_status === 'failed'
+          const manualRefund = payment.status === 'refund_required'
           const active = isPending && retryingEventId === payment.event_id
 
           return (
@@ -90,7 +92,7 @@ export default function RefundsClient({ rows }: { rows: RefundAdminRow[] }) {
                         failed ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'
                       }`}
                     >
-                      {payment.refund_status?.toUpperCase()}
+                      {manualRefund ? 'MANUAL REFUND REQUIRED' : payment.refund_status?.toUpperCase()}
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-[var(--tikkitte-ink-soft)]">
@@ -101,7 +103,9 @@ export default function RefundsClient({ rows }: { rows: RefundAdminRow[] }) {
                   )}
                 </div>
 
-                {failed ? (
+                {manualRefund ? (
+                  <span className="shrink-0 text-sm font-medium text-red-700">Refund this transaction in Paystack</span>
+                ) : failed ? (
                   <button
                     type="button"
                     onClick={() => handleRetry(payment.event_id)}
