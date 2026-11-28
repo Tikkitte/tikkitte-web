@@ -14,7 +14,7 @@ export async function approveOrganizer(organizerId: string, platformFee: number 
   }
 
   if (platformFee !== null && (!Number.isFinite(platformFee) || platformFee < 0 || platformFee > 100)) return { ok: false, message: 'Platform fee must be between 0 and 100%.' }
-  if (serviceFee !== null && (!Number.isFinite(serviceFee) || serviceFee < 0 || serviceFee > 10 || Math.abs(serviceFee * 100 - Math.round(serviceFee * 100)) > 1e-9)) return { ok: false, message: 'Service fee must be between 0 and 10%, in steps of 0.01.' }
+  if (serviceFee !== null && (!Number.isFinite(serviceFee) || serviceFee < 0 || serviceFee > 15 || Math.abs(serviceFee * 100 - Math.round(serviceFee * 100)) > 1e-9)) return { ok: false, message: 'Service fee must be between 0 and 15%, in steps of 0.01.' }
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { ok: false, message: 'You must be signed in.' }
@@ -69,8 +69,8 @@ export async function setOrganizerServiceFee(organizerId: string, feePercent: nu
   if (!uuidPattern.test(organizerId)) {
     return { ok: false, message: 'Invalid organizer.' }
   }
-  if (feePercent !== null && (!Number.isFinite(feePercent) || feePercent < 0 || feePercent > 10 || Math.abs(feePercent * 100 - Math.round(feePercent * 100)) > 1e-9)) {
-    return { ok: false, message: 'Service fee must be between 0 and 10%, in steps of 0.01.' }
+  if (feePercent !== null && (!Number.isFinite(feePercent) || feePercent < 0 || feePercent > 15 || Math.abs(feePercent * 100 - Math.round(feePercent * 100)) > 1e-9)) {
+    return { ok: false, message: 'Service fee must be between 0 and 15%, in steps of 0.01.' }
   }
 
   const supabase = await createClient()

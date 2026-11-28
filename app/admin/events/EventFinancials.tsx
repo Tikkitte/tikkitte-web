@@ -60,17 +60,23 @@ export default function EventFinancials({ eventId }: { eventId: string }) {
   )
   if (!data) return <p className="mt-4 text-sm text-[var(--tikkitte-ink-soft)]" role="status">Loading financials…</p>
 
-  const feeCents = data.currentFeePercent === null ? null : Math.round(data.grossCents * data.currentFeePercent / 100)
+  const feeCents = data.commissionCents
 
   return (
     <section aria-label="Event financials" className="mt-4 space-y-5 rounded-2xl border border-[var(--tikkitte-cream-border)] bg-[var(--tikkitte-cream)] p-4">
       <div>
         <dl className="grid gap-4 rounded-xl bg-white p-4 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-[var(--tikkitte-ink-soft)]">Gross collected</dt><dd className="mt-1 font-semibold tabular-nums">{formatCents(data.grossCents)}</dd></div>
-          <div><dt className="text-xs text-[var(--tikkitte-ink-soft)]">Platform fee (estimate{data.currentFeePercent === null ? '' : `, ${data.currentFeePercent}%`})</dt><dd className="mt-1 font-semibold tabular-nums">{feeCents === null ? 'Not configured' : formatCents(feeCents)}</dd></div>
-          <div><dt className="text-xs text-[var(--tikkitte-ink-soft)]">Organizer net (estimate)</dt><dd className="mt-1 font-semibold tabular-nums">{feeCents === null ? '—' : formatCents(data.grossCents - feeCents)}</dd></div>
+          <div><dt className="text-xs text-[var(--tikkitte-ink-soft)]">Commission collected</dt><dd className="mt-1 font-semibold tabular-nums">{formatCents(feeCents)}</dd></div>
+          <div><dt className="text-xs text-[var(--tikkitte-ink-soft)]">Organizer earnings</dt><dd className="mt-1 font-semibold tabular-nums">{formatCents(data.grossCents - feeCents)}</dd></div>
         </dl>
-        <p className="mt-2 text-xs leading-5 text-[var(--tikkitte-ink-soft)]">Lifetime successful payments, before refunds, excluding the customer service fee. Fee and net apply today’s rate to that gross; settled payouts may use older rates. These estimates are not the outstanding payout balance.</p>
+        <p className="mt-2 text-xs leading-5 text-[var(--tikkitte-ink-soft)]">Lifetime successful payments, before refunds, excluding the customer service fee. Commission and earnings use each order’s saved terms. These totals are not the outstanding payout balance.</p>
+      </div>
+
+      <div className="rounded-xl bg-white p-4 text-sm">
+        <h3 className="font-semibold">Current fee terms</h3>
+        {data.feeTerms.terms.map(term => <p key={term.saleKind} className="mt-2">{term.saleKind === 'ticket' ? 'Tickets' : 'Tables'}: {term.effectiveBuyerFeePercent}% buyer fee ({term.buyerFeeSource}), {term.effectiveCommissionPercent == null ? 'unconfigured' : `${term.effectiveCommissionPercent}%`} commission ({term.commissionSource}).</p>)}
+        <p className="mt-2 text-xs text-[var(--tikkitte-ink-soft)]">Default event commission: {data.currentFeePercent == null ? 'Not configured' : `${data.currentFeePercent}%`}. Changes apply to future orders.</p>
       </div>
 
       <div className="rounded-xl bg-white p-4 text-sm">
@@ -88,7 +94,7 @@ export default function EventFinancials({ eventId }: { eventId: string }) {
             payoutBalance.status === 'loading' ? 'Loading…' :
             payoutBalance.netCents === null ? 'Not configured' : formatCents(payoutBalance.netCents)}
         </dd>
-        <p className="mt-1 text-xs leading-5 text-[var(--tikkitte-ink-soft)]">Net of the current fee, minus any amount already tied to a payout or refunded. What the organizer could be paid out right now.</p>
+        <p className="mt-1 text-xs leading-5 text-[var(--tikkitte-ink-soft)]">Net of saved commissions, minus any amount already tied to a payout or refunded. What the organizer could be paid out right now.</p>
       </div>
 
       <dl className="grid gap-4 rounded-xl bg-white p-4 text-sm sm:grid-cols-2">

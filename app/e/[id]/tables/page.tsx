@@ -23,7 +23,7 @@ export default async function TablesPage({ params }: { params: Promise<{ id: str
 
   const [{ data: packages, error }, fee] = await Promise.all([
     supabase.rpc('get_public_event_tables', { p_event_id: event.id }),
-    supabase.rpc('get_event_service_fee_percent', { p_event_id: event.id }),
+    supabase.rpc('get_event_buyer_fee_percent', { p_event_id: event.id, p_sale_kind: 'table' }),
   ])
   if (error || !packages?.length) notFound()
   if (fee.error) throw new Error('Could not load table checkout pricing.')

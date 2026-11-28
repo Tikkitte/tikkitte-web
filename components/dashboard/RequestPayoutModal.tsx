@@ -190,7 +190,7 @@ export default function RequestPayoutModal({ eventId, eventName, eventDate, brea
                     <dd className="font-semibold tabular-nums">{formatMoney(breakdown.outstanding_gross_cents)}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-3 sm:gap-4">
-                    <dt className="text-[var(--tikkitte-ink-soft)]">Platform fee ({breakdown.fee_percent}%)</dt>
+                    <dt className="text-[var(--tikkitte-ink-soft)]">Platform fee{breakdown.fee_percent == null ? '' : ` (${breakdown.fee_percent}%)`}</dt>
                     <dd className="font-semibold tabular-nums">−{formatMoney(breakdown.fee_cents)}</dd>
                   </div>
                   {otherAdjustmentsCents !== 0 && (

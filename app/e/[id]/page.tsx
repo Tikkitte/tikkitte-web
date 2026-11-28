@@ -90,7 +90,7 @@ async function fetchEventCore(idOrSlug: string) {
     console.error('[event-page] failed to load organizer:', organizerError.message)
   }
 
-  const { data: feePercent, error: feeError } = await supabase.rpc('get_event_service_fee_percent', { p_event_id: event.id })
+  const { data: feePercent, error: feeError } = await supabase.rpc('get_event_buyer_fee_percent', { p_event_id: event.id, p_sale_kind: 'ticket' })
   if (feeError) console.error('[event-page] failed to load service fee:', feeError.message)
 
   return {

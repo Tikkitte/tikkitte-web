@@ -233,7 +233,7 @@ export default async function EventDetailPage({
   const payoutBreakdownRaw = outstandingPayout as EventOutstandingPayout
   const payoutBreakdown: EventOutstandingPayout = {
     outstanding_gross_cents: Number(payoutBreakdownRaw.outstanding_gross_cents),
-    fee_percent: Number(payoutBreakdownRaw.fee_percent),
+    fee_percent: payoutBreakdownRaw.fee_percent == null ? null : Number(payoutBreakdownRaw.fee_percent),
     fee_cents: Number(payoutBreakdownRaw.fee_cents),
     unconsumed_adjustments_cents: Number(payoutBreakdownRaw.unconsumed_adjustments_cents),
     net_cents: Number(payoutBreakdownRaw.net_cents),

@@ -7,6 +7,7 @@
 // Golden vectors (base pesewas -> fee pesewas at 200 bps):
 //   15000 -> 300, 20000 -> 400, 27000 -> 540, 24 -> 0, 25 -> 1, 74 -> 1, 75 -> 2
 
+// Golden vectors at 1200 bps: 25000 -> 3000, 70000 -> 8400, 75000 -> 9000.
 // Golden vectors at 300 bps:
 //   15000 -> 450, 20000 -> 600, 27000 -> 810, 16 -> 0, 17 -> 1, 49 -> 1, 50 -> 2, 0 -> 0
 
@@ -14,7 +15,7 @@
 // be loaded. Defaults to 0 unless NEXT_PUBLIC_SERVICE_FEE_BPS is set.
 const configuredBps = Number(process.env.NEXT_PUBLIC_SERVICE_FEE_BPS)
 export const SERVICE_FEE_BPS =
-  Number.isInteger(configuredBps) && configuredBps > 0 && configuredBps <= 1000 ? configuredBps : 0
+  Number.isInteger(configuredBps) && configuredBps > 0 && configuredBps <= 1500 ? configuredBps : 0
 
 export function serviceFeeBpsFromPercent(value: unknown): number {
   if (value === null || value === undefined || value === "") return 0;
@@ -22,12 +23,12 @@ export function serviceFeeBpsFromPercent(value: unknown): number {
   if (!Number.isFinite(percent)) return 0;
   const bps = Math.round(percent * 100);
   if (Math.abs(percent * 100 - bps) > 1e-9) return 0;
-  return bps >= 1 && bps <= 1000 ? bps : 0;
+  return bps >= 1 && bps <= 1500 ? bps : 0;
 }
 
 // Charged once per order on the post-discount ticket subtotal, half up.
 export function computeServiceFeeMinor(baseMinor: number, bps: number = SERVICE_FEE_BPS): number {
-  if (!Number.isInteger(baseMinor) || baseMinor <= 0 || !Number.isInteger(bps) || bps <= 0) return 0
+  if (!Number.isInteger(baseMinor) || baseMinor <= 0 || !Number.isInteger(bps) || bps <= 0 || bps > 1500) return 0
   return Math.floor((baseMinor * bps + 5000) / 10000)
 }
 

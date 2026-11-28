@@ -170,7 +170,7 @@ export type EventPayoutTerms = {
 
 export type EventOutstandingPayout = {
   outstanding_gross_cents: number
-  fee_percent: number
+  fee_percent: number | null
   fee_cents: number
   unconsumed_adjustments_cents: number
   net_cents: number
@@ -182,6 +182,8 @@ export type EventFinancials = {
   grossCents: number
   // Customer service fees on successful payments. Tikkitte revenue, not in grossCents.
   serviceFeeCents?: number
+  commissionCents: number
+  feeTerms: EventFeeTerms
   currentFeePercent: number | null
   statusBreakdown: Array<{ status: string; count: number; amountCents: number }>
   ticketQuantities: Array<{ ticketId: string; label: string; checkoutQuantity: number; compQuantity: number }>
@@ -224,4 +226,27 @@ export type PayoutAccount = {
   branch: string | null
   is_primary: boolean
   created_at: string | null
+}
+
+export type SaleKind = 'ticket' | 'table'
+export type FeeTerm = {
+  saleKind: SaleKind
+  buyerFeePercent: number | null
+  commissionPercent: number | null
+  effectiveBuyerFeePercent: number
+  effectiveCommissionPercent: number | null
+  buyerFeeSource: string
+  commissionSource: string
+  inheritedBuyerFeePercent: number
+  inheritedBuyerFeeSource: string
+  inheritedCommissionPercent: number | null
+  inheritedCommissionSource: string
+}
+export type EventFeeTerms = {
+  terms: FeeTerm[]
+  log: Array<{
+    id: string; sale_kind: SaleKind; old_buyer_fee_percent: number | null; new_buyer_fee_percent: number | null
+    old_commission_percent: number | null; new_commission_percent: number | null
+    changed_by: string; reason: string; created_at: string
+  }>
 }

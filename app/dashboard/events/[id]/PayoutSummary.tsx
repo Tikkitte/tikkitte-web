@@ -60,7 +60,7 @@ export default function PayoutSummary({ cancelled, eventId, eventName, eventDate
             <dd className="font-medium tabular-nums">{formatCents(breakdown.outstanding_gross_cents)}</dd>
           </div>
           <div className="flex items-center justify-between gap-4 py-1.5 text-[var(--tikkitte-ink-soft)]">
-            <dt>Platform fee ({breakdown.fee_percent}%)</dt>
+            <dt>Platform fee{breakdown.fee_percent == null ? '' : ` (${breakdown.fee_percent}%)`}</dt>
             <dd className="font-medium tabular-nums">−{formatCents(breakdown.fee_cents)}</dd>
           </div>
           {otherAdjustments !== 0 && (

@@ -62,7 +62,7 @@ export default function FloorPlanPicker({ venue: venueKey, eventId, eventSlug, e
     const [{ data, error }, terms, fee] = await Promise.all([
       supabase.rpc('get_public_event_tables', { p_event_id: eventId }),
       supabase.from('event').select('table_deposit_counts_toward_min_spend').eq('id', eventId).maybeSingle(),
-      supabase.rpc('get_event_service_fee_percent', { p_event_id: eventId }),
+      supabase.rpc('get_event_buyer_fee_percent', { p_event_id: eventId, p_sale_kind: 'table' }),
     ])
     if (error || !data || terms.error || !terms.data || fee.error) {
       setRefreshError(true)
