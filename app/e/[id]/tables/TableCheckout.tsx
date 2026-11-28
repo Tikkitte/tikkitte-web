@@ -83,7 +83,7 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
         return
       }
 
-      const quoteResponse = await fetch(`${FUNCTIONS_URL}/quote-payment`, {
+      const quoteResponse = await fetch(`${FUNCTIONS_URL}/quote-table-payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ event_id: eventId, table_package_id: table.id }),
@@ -112,7 +112,7 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
       }
 
       const callbackUrl = `${window.location.origin}/e/${eventSlug}/confirmation`
-      const paymentResponse = await fetch(`${FUNCTIONS_URL}/make-payment`, {
+      const paymentResponse = await fetch(`${FUNCTIONS_URL}/make-table-payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({
