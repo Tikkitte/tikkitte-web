@@ -192,7 +192,7 @@ export default function PayoutsClient({ rows, checks }: Props) {
                       ) : (
                         <p className="mt-1 text-[var(--tikkitte-ink-faint)]">Event unavailable</p>
                       )}
-                      {payout.gross_amount_cents !== null && <p className="mt-1 text-xs">Gross {formatMoney(payout.gross_amount_cents / 100)} · {payout.fee_percent_applied}% fee</p>}
+                      {payout.gross_amount_cents !== null && <p className="mt-1 text-xs">Gross {formatMoney(payout.gross_amount_cents / 100)} · {payout.fee_percent_applied == null ? 'Mixed commission rates' : `${payout.fee_percent_applied}% fee`}</p>}
                       {payout.kind === 'settlement' && payout.gross_amount_cents !== null && payout.fee_amount_cents !== null && Math.round(Number(payout.amount) * 100) !== payout.gross_amount_cents - payout.fee_amount_cents && <p className="text-xs text-[var(--tikkitte-ink-soft)]">Adjustments {formatMoney(Number(payout.amount) - (payout.gross_amount_cents - payout.fee_amount_cents) / 100)}</p>}
                     </div>
                     <div>

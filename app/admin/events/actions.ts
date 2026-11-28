@@ -68,9 +68,6 @@ export async function getEventPayoutBalance(eventId: string): Promise<
   }
 }
 
-
-
-
 async function presaleRpc<T>(eventId: string, name: string, args: Record<string, unknown> = {}): Promise<
   { ok: true; data: T } | { ok: false; message: string }
 > {

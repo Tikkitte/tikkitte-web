@@ -64,7 +64,7 @@ export default function EventsClient({ rows }: { rows: EventFeeAdminRow[] }) {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-semibold">{event.name}</h2>
-                      <span className="rounded-full bg-[#d9e4fa] px-2.5 py-1 text-[10px] font-bold uppercase text-[#2565d0]">{event.fee_percent ?? '—'}% fee</span>
+                      <span className="rounded-full bg-[#d9e4fa] px-2.5 py-1 text-[10px] font-bold uppercase text-[#2565d0]">{event.fee_percent ?? '—'}% default commission</span>
                       {!event.listed && <span className="rounded-full bg-[#d9e4fa] px-2.5 py-1 text-[10px] font-bold uppercase text-[#2565d0]">Unlisted</span>}
                       {event.cancellation_requested_at && !event.cancelled && <span className="rounded-full bg-[#fff2c7] px-2.5 py-1 text-[10px] font-bold">Cancellation requested</span>}
                       {event.cancelled && <span className="rounded-full bg-[#fde9e7] px-2.5 py-1 text-[10px] font-bold uppercase text-[#a8322d]">Cancelled</span>}
