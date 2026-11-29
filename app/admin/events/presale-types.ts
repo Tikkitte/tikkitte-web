@@ -10,6 +10,9 @@ export type EventPresale = {
   inviteFailedCount: number
   published: boolean
   cancelled: boolean
+  // Custom invite email wording; null when the default email is used.
+  inviteSubject: string | null
+  inviteMessage: string | null
 }
 export type PresaleEntry = {
   email: string

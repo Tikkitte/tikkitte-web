@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { addPresaleEmails, getEventPresale, listPresaleEntries, removePresaleEmail, saveEventPresale, sendPresaleInvites } from './actions'
+import { addPresaleEmails, getEventPresale, listPresaleEntries, removePresaleEmail, saveEventPresale, savePresaleInviteCopy, sendPresaleInvites } from './actions'
 import type { EventPresale, PresaleEntry } from './presale-types'
 
 const buttonClass = 'create-focus min-h-11 rounded-full border border-[var(--tikkitte-cream-border)] px-4 text-xs font-semibold hover:bg-white disabled:opacity-45'
@@ -14,6 +14,8 @@ export default function PresalePanel({ eventId }: { eventId: string }) {
   const [listed, setListed] = useState(true)
   const [max, setMax] = useState('2')
   const [ticketIds, setTicketIds] = useState<string[]>([])
+  const [inviteSubject, setInviteSubject] = useState('')
+  const [inviteMessage, setInviteMessage] = useState('')
   const [rawText, setRawText] = useState('')
   const [search, setSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -40,6 +42,8 @@ export default function PresalePanel({ eventId }: { eventId: string }) {
       setListed(settings.data.listed)
       setMax(String(settings.data.maxPerEmail))
       setTicketIds(settings.data.tickets.filter((ticket) => ticket.presaleOnly).map((ticket) => ticket.id))
+      setInviteSubject(settings.data.inviteSubject ?? '')
+      setInviteMessage(settings.data.inviteMessage ?? '')
       if (list.ok) setEntries(list.data)
       else setError(list.message)
     })
@@ -67,6 +71,17 @@ export default function PresalePanel({ eventId }: { eventId: string }) {
       setNotice('Early bird settings saved.')
       await reload()
       router.refresh()
+    })
+  }
+
+  const saveCopy = () => {
+    setError(null)
+    setNotice(null)
+    startTransition(async () => {
+      const result = await savePresaleInviteCopy(eventId, inviteSubject, inviteMessage)
+      if (!result.ok) { setError(result.message); return }
+      setNotice(inviteSubject.trim() ? 'Invite email saved.' : 'Invite email reset to the default.')
+      await reload()
     })
   }
 
@@ -151,6 +166,15 @@ export default function PresalePanel({ eventId }: { eventId: string }) {
             </button>
           )}
         </div>
+        <fieldset disabled={pending} className="space-y-3">
+          <legend className="font-semibold">Invite email</legend>
+          <p className="text-xs text-[var(--tikkitte-ink-soft)]">
+            Leave both empty to send the default email. In the message, separate paragraphs with a blank line. The first paragraph is the headline. Put [LINK] where the button goes, for example &quot;Get your tickets now: [LINK]&quot;.
+          </p>
+          <label className="block"><span className="mb-1 block text-xs font-semibold">Subject</span><input type="text" maxLength={150} value={inviteSubject} onChange={(e) => setInviteSubject(e.target.value)} className="create-input create-focus min-h-11 w-full rounded-xl px-3" /></label>
+          <label className="block"><span className="mb-1 block text-xs font-semibold">Message</span><textarea maxLength={3000} rows={7} value={inviteMessage} onChange={(e) => setInviteMessage(e.target.value)} className="create-input create-focus w-full rounded-xl p-3" /></label>
+          <button type="button" onClick={saveCopy} className={buttonClass}>Save invite email</button>
+        </fieldset>
         {ticketIds.length > 0 && data.entryCount === 0 && <p className="font-medium text-[#765400]">No one can buy early bird tickets until you add emails.</p>}
         <div>
           <label className="block"><span className="mb-2 block font-semibold">Paste emails (one per line, or a CSV column)</span><textarea value={rawText} onChange={(e) => setRawText(e.target.value)} rows={4} className="create-input create-focus w-full rounded-xl p-3" /></label>

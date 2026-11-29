@@ -110,6 +110,21 @@ export async function saveEventPresale(eventId: string, settings: PresaleSetting
   return { ok: true }
 }
 
+// Saves the organizer's own invite email wording. Blank subject and message
+// go back to the default email.
+export async function savePresaleInviteCopy(eventId: string, subject: string, message: string): Promise<UpdateResult> {
+  if (typeof subject !== 'string' || typeof message !== 'string') return { ok: false, message: 'Invalid email copy.' }
+  const s = subject.trim()
+  const m = message.trim()
+  if (!s !== !m) return { ok: false, message: 'Fill in both the subject and the message, or clear both to use the default email.' }
+  if (s.length > 150 || /[\r\n]/.test(s)) return { ok: false, message: 'Keep the subject to one line of at most 150 characters.' }
+  if (m.length > 3000) return { ok: false, message: 'Keep the message under 3,000 characters.' }
+  const result = await presaleRpc<null>(eventId, 'admin_set_presale_invite_copy', { p_subject: s || null, p_message: m || null })
+  if (!result.ok) return result
+  revalidatePath('/admin/events')
+  return { ok: true }
+}
+
 export async function addPresaleEmails(eventId: string, rawText: string) {
   if (typeof rawText !== 'string' || rawText.length > 10_000_000) return { ok: false as const, message: 'Paste at most 20,000 emails at a time.' }
   const emails = rawText.match(/[^\s,;<>"'()]+@[^\s,;<>"'()]+/g) ?? []
