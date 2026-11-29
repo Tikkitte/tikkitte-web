@@ -359,7 +359,7 @@ export default function Scanner() {
 
   async function handlePinSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (pinInput.length !== 20) return
+    if (pinInput.length !== SCANNER_CODE_LENGTH) return
     if (!audioCtxRef.current) {
       const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       if (AudioCtx) audioCtxRef.current = new AudioCtx()
@@ -651,7 +651,7 @@ export default function Scanner() {
 
             <button
               type="submit"
-              disabled={pinInput.length !== 20 || pinLoading}
+              disabled={pinInput.length !== SCANNER_CODE_LENGTH || pinLoading}
               className="w-full font-semibold py-4 rounded-2xl transition-colors text-base disabled:opacity-40 disabled:cursor-not-allowed"
               style={{ backgroundColor: '#3569bd', color: '#fff' }}
             >

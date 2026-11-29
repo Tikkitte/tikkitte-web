@@ -58,6 +58,19 @@ test('invalid_session from cache and queue scan RPCs clears persistence',{skip:!
   }finally{await p.close()}
  }
 })
+test('a typed 10-character code enables Start scanning and starts a session',{skip:!enabled},async()=>{
+ const {p,starts}=await setup({stored:null});try{
+  await p.goto(`${base}/scan`)
+  const button=p.getByRole('button',{name:'Start scanning'})
+  await p.getByPlaceholder('10-character scanner code').fill('k7m4q-xr9t')
+  assert.equal(await button.isDisabled(),true)
+  await p.getByPlaceholder('10-character scanner code').fill('k7m4q-xr9td')
+  assert.equal(await button.isDisabled(),false)
+  await button.click()
+  await p.getByText('Door test',{exact:true}).waitFor()
+  assert.deepEqual(starts,[{hash:'',code:'K7M4QXR9TD'}])
+ }finally{await p.close()}
+})
 test('fragment starts a session after removing the code from the address bar',{skip:!enabled},async()=>{
  const {p,starts,authRequests}=await setup({stored:null});try{
   await p.goto(`${base}/scan#code=K7M4Q-XR9TD`)
