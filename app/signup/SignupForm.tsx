@@ -4,6 +4,10 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { Button } from 'tikkitte-ui'
+import { Label, fieldClass } from '@/components/dashboard/event-form/ui'
+import PasswordField from '@/components/dashboard/PasswordField'
+import { AuthSwitch, FormError } from '@/components/dashboard/AuthFormParts'
 
 export default function SignupForm() {
   const router = useRouter()
@@ -46,67 +50,61 @@ export default function SignupForm() {
   return (
     <>
       {alreadyRegistered && (
-        <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
+        <p role="status" className="mb-5 rounded-[14px] bg-[var(--tikkitte-cream)] px-4 py-3 text-sm text-[var(--tikkitte-ink-soft)]">
           An account with this email already exists.{' '}
-          <Link href="/login" className="font-medium text-[#3d3d3d] hover:underline">
+          <Link href="/login" className="create-focus font-bold text-[var(--tikkitte-blue)] hover:underline">
             Sign in instead
           </Link>
-        </div>
+        </p>
       )}
 
-      <form onSubmit={handleSignup} className="flex flex-col gap-4">
+      <form onSubmit={handleSignup} className="flex flex-col gap-5">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">Your name or organization</label>
+          <Label htmlFor="signup-name">Your name or organization</Label>
           <input
+            id="signup-name"
             type="text"
             required
+            autoComplete="name"
             value={name}
             onChange={e => setName(e.target.value)}
-            className="create-input text-sm placeholder:text-[#8a887c]"
+            className={fieldClass}
             placeholder="e.g. Club Aria Events"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+          <Label htmlFor="signup-email">Email</Label>
           <input
+            id="signup-email"
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={e => {
               setEmail(e.target.value)
               setAlreadyRegistered(false)
             }}
-            className="create-input text-sm placeholder:text-[#8a887c]"
+            className={fieldClass}
             placeholder="you@example.com"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
-          <input
-            type="password"
-            required
+          <Label htmlFor="signup-password">Password</Label>
+          <PasswordField
+            id="signup-password"
+            autoComplete="new-password"
             value={password}
-            onChange={e => setPassword(e.target.value)}
-            className="create-input text-sm placeholder:text-[#8a887c]"
+            onChange={setPassword}
             placeholder="At least 6 characters"
           />
         </div>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={loading}
-          className="create-focus mt-1 min-h-12 w-full rounded-full bg-[#191917] py-3 font-semibold text-white transition-colors hover:bg-black disabled:opacity-60"
-        >
-          {loading ? 'Submitting…' : 'Create account'}
-        </button>
+        {error && <FormError>{error}</FormError>}
+        <Button type="submit" variant="primary" size="lg" disabled={loading} className="mt-1 w-full">
+          {loading ? 'Creating account…' : 'Create account'}
+        </Button>
       </form>
 
-      <p className="text-sm text-gray-500 mt-6">
-        Already have an account?{' '}
-        <Link href="/login" className="create-focus font-medium text-[#2565d0] hover:underline">
-          Sign in
-        </Link>
-      </p>
+      <AuthSwitch prompt="Already have an account?" href="/login" action="Sign in" />
     </>
   )
 }

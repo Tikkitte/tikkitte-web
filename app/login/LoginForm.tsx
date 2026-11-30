@@ -4,6 +4,10 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { Button } from 'tikkitte-ui'
+import { Label, fieldClass } from '@/components/dashboard/event-form/ui'
+import PasswordField from '@/components/dashboard/PasswordField'
+import { AuthSwitch, FormError } from '@/components/dashboard/AuthFormParts'
 
 export default function LoginForm() {
   const router = useRouter()
@@ -29,49 +33,36 @@ export default function LoginForm() {
 
   return (
     <>
-      <form onSubmit={handleLogin} className="flex flex-col gap-4">
+      <form onSubmit={handleLogin} className="flex flex-col gap-5">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+          <Label htmlFor="login-email">Email</Label>
           <input
+            id="login-email"
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={e => setEmail(e.target.value)}
-            className="create-input text-sm placeholder:text-[#8a887c]"
+            className={fieldClass}
             placeholder="you@example.com"
           />
         </div>
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="block text-sm font-medium text-gray-700">Password</label>
-            <Link href="/forgot-password" className="create-focus text-xs font-medium text-[#2565d0] hover:underline">
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <label htmlFor="login-password" className="text-sm font-medium text-[var(--tikkitte-ink)]">Password</label>
+            <Link href="/forgot-password" className="create-focus text-[13.5px] font-bold text-[var(--tikkitte-blue)] hover:underline">
               Forgot password?
             </Link>
           </div>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            className="create-input text-sm placeholder:text-[#8a887c]"
-            placeholder="••••••••"
-          />
+          <PasswordField id="login-password" autoComplete="current-password" value={password} onChange={setPassword} />
         </div>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={loading}
-          className="create-focus mt-1 min-h-12 w-full rounded-full bg-[#191917] py-3 font-semibold text-white transition-colors hover:bg-black disabled:opacity-60"
-        >
+        {error && <FormError>{error}</FormError>}
+        <Button type="submit" variant="primary" size="lg" disabled={loading} className="mt-1 w-full">
           {loading ? 'Signing in…' : 'Sign in'}
-        </button>
+        </Button>
       </form>
-      <p className="text-sm text-gray-500 mt-6">
-        Don&apos;t have an account?{' '}
-        <Link href="/signup" className="create-focus font-medium text-[#2565d0] hover:underline">
-          Create account
-        </Link>
-      </p>
+
+      <AuthSwitch prompt="New to Tikkitte?" href="/signup" action="Create an account" />
     </>
   )
 }
