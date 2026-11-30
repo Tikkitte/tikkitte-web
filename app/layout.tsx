@@ -1,35 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Roboto, Poppins, Anton, Space_Grotesk } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "@/lib/env";
+// Before tikkitte-ui: its own Anton and Space Grotesk faces must come after
+// these, as they did when next/font injected them.
+import "./fonts.css";
 import "tikkitte-ui/styles.css";
 import "./globals.css";
 import "./site.css";
-
-const roboto = Roboto({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-roboto",
-});
-
-const poppins = Poppins({
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-poppins",
-});
-
-const anton = Anton({
-  subsets: ["latin"],
-  weight: "400",
-  variable: "--font-anton",
-});
-
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-grotesk",
-});
+import FontPreloads from "./FontPreloads";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
@@ -56,7 +35,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="h-full antialiased tkh-scrollport" data-scroll-behavior="smooth">
-      <body className={`${roboto.variable} ${poppins.variable} ${anton.variable} ${spaceGrotesk.variable} font-sans min-h-full flex flex-col bg-white text-gray-900`}>
+      <body className="font-sans min-h-full flex flex-col bg-white text-gray-900">
+        <FontPreloads />
         {children}
         <Analytics />
         <SpeedInsights />

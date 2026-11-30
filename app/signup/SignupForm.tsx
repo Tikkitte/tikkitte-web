@@ -22,8 +22,8 @@ export default function SignupForm() {
     e.preventDefault()
     setError(null)
     setAlreadyRegistered(false)
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.')
       return
     }
     setLoading(true)
@@ -95,7 +95,7 @@ export default function SignupForm() {
             autoComplete="new-password"
             value={password}
             onChange={setPassword}
-            placeholder="At least 6 characters"
+            placeholder="At least 8 characters"
           />
         </div>
         {error && <FormError>{error}</FormError>}
