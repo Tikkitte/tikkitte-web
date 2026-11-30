@@ -2,7 +2,11 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from 'tikkitte-ui'
 import { createClient } from '@/lib/supabase/client'
+import { Label } from '@/components/dashboard/event-form/ui'
+import PasswordField from '@/components/dashboard/PasswordField'
+import { FormError } from '@/components/dashboard/AuthFormParts'
 
 export default function ResetPasswordForm() {
   const router = useRouter()
@@ -38,37 +42,25 @@ export default function ResetPasswordForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1.5">New password</label>
-        <input
-          type="password"
-          required
+        <Label htmlFor="reset-password">New password</Label>
+        <PasswordField
+          id="reset-password"
+          autoComplete="new-password"
           value={password}
-          onChange={e => setPassword(e.target.value)}
-          className="w-full border border-gray-200 bg-white text-gray-900 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#3d3d3d] placeholder:text-gray-400"
-          placeholder="••••••••"
+          onChange={setPassword}
+          placeholder="At least 8 characters"
         />
       </div>
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1.5">Confirm password</label>
-        <input
-          type="password"
-          required
-          value={confirmPassword}
-          onChange={e => setConfirmPassword(e.target.value)}
-          className="w-full border border-gray-200 bg-white text-gray-900 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#3d3d3d] placeholder:text-gray-400"
-          placeholder="••••••••"
-        />
+        <Label htmlFor="reset-password-confirm">Confirm password</Label>
+        <PasswordField id="reset-password-confirm" autoComplete="new-password" value={confirmPassword} onChange={setConfirmPassword} />
       </div>
-      {error && <p className="text-sm text-red-500">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full bg-[#3d3d3d] text-white font-semibold py-3 rounded-lg hover:bg-[#2a2a2a] transition-colors disabled:opacity-60 mt-1"
-      >
+      {error && <FormError>{error}</FormError>}
+      <Button type="submit" variant="primary" size="lg" disabled={loading} className="mt-1 w-full">
         {loading ? 'Saving…' : 'Save new password'}
-      </button>
+      </Button>
     </form>
   )
 }

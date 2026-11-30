@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import { Button } from 'tikkitte-ui'
 import { createClient } from '@/lib/supabase/client'
+import { CheckCircleIcon, Label, fieldClass } from '@/components/dashboard/event-form/ui'
+import { AuthSwitch, FormError } from '@/components/dashboard/AuthFormParts'
 
 export default function ForgotPasswordForm() {
   const [email, setEmail] = useState('')
@@ -28,41 +30,41 @@ export default function ForgotPasswordForm() {
 
   if (sent) {
     return (
-      <div>
-        <p className="text-sm text-gray-700">
-          If an account exists for <span className="font-medium">{email}</span>, we&apos;ve sent a link to reset your password.
+      <>
+        <p role="status" className="flex items-start gap-2.5 rounded-[14px] bg-[#dcefe6] px-4 py-3.5 text-sm leading-normal text-[var(--tikkitte-ink)]">
+          <CheckCircleIcon className="mt-px shrink-0 text-[#1f7a5c]" />
+          <span className="min-w-0">
+            If an account exists for <span className="font-bold [overflow-wrap:anywhere]">{email}</span>, we&apos;ve sent a link to reset your password.
+          </span>
         </p>
-        <Link href="/login" className="mt-6 inline-block text-sm font-medium text-[#3d3d3d] hover:underline">
-          Back to sign in
-        </Link>
-      </div>
+        <AuthSwitch href="/login" action="Back to sign in" />
+      </>
     )
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          className="w-full border border-gray-200 bg-white text-gray-900 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#3d3d3d] placeholder:text-gray-400"
-          placeholder="you@example.com"
-        />
-      </div>
-      {error && <p className="text-sm text-red-500">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full bg-[#3d3d3d] text-white font-semibold py-3 rounded-lg hover:bg-[#2a2a2a] transition-colors disabled:opacity-60 mt-1"
-      >
-        {loading ? 'Sending…' : 'Send reset link'}
-      </button>
-      <Link href="/login" className="text-sm text-gray-500 hover:underline text-center mt-1">
-        Back to sign in
-      </Link>
-    </form>
+    <>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <div>
+          <Label htmlFor="forgot-email">Email</Label>
+          <input
+            id="forgot-email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            className={fieldClass}
+            placeholder="you@example.com"
+          />
+        </div>
+        {error && <FormError>{error}</FormError>}
+        <Button type="submit" variant="primary" size="lg" disabled={loading} className="mt-1 w-full">
+          {loading ? 'Sending…' : 'Send reset link'}
+        </Button>
+      </form>
+
+      <AuthSwitch prompt="Remembered it?" href="/login" action="Back to sign in" />
+    </>
   )
 }

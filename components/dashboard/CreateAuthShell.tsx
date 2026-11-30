@@ -10,8 +10,9 @@ import { DesktopAuthArt, PhoneAuthArt } from './CreateAuthArt'
 type Props = {
   children: React.ReactNode
   heading: string
-  // Shown from tablet width up; phones keep just the heading.
-  description?: string
+  description?: React.ReactNode
+  // For a description that only adds tone (sign in): phones keep just the heading.
+  hideDescriptionOnPhone?: boolean
 }
 
 function Logo({ compact }: { compact?: boolean }) {
@@ -55,7 +56,32 @@ const BENEFITS = [
   },
 ]
 
-export default function CreateAuthShell({ children, heading, description }: Props) {
+// A one-line version of the site footer, kept at the bottom of the screen so
+// the page doesn't just stop under the form.
+const FOOTER_LINKS = [
+  { href: '/terms', label: 'Terms' },
+  { href: '/privacy', label: 'Privacy' },
+  { href: '/contact', label: 'Contact' },
+]
+
+function AuthFooter() {
+  return (
+    <footer className="mt-auto px-4 pb-5 xl:px-12 xl:pb-7">
+      <div className="mx-auto flex max-w-[456px] flex-wrap items-center justify-center gap-x-5 border-t border-[var(--tikkitte-cream-border)] pt-4 text-[13px] text-[var(--tikkitte-ink-soft)]">
+        <p>© {new Date().getFullYear()} Tikkitte</p>
+        <nav aria-label="Legal and contact" className="flex gap-x-5">
+          {FOOTER_LINKS.map(l => (
+            <Link key={l.href} href={l.href} className="create-focus py-1.5 transition-colors hover:text-[var(--tikkitte-ink)] hover:underline">
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </footer>
+  )
+}
+
+export default function CreateAuthShell({ children, heading, description, hideDescriptionOnPhone }: Props) {
   return (
     <main className="create-auth flex min-h-dvh flex-col bg-[var(--tikkitte-cream)] xl:flex-row">
       <section aria-label="About Tikkitte" className="hidden w-[min(760px,55%)] shrink-0 flex-col bg-[#191917] px-16 pb-10 pt-12 xl:flex">
@@ -76,7 +102,6 @@ export default function CreateAuthShell({ children, heading, description }: Prop
               </li>
             ))}
           </ul>
-          <p className="text-[13px] text-[#c9c6ba]">© {new Date().getFullYear()} Tikkitte</p>
         </div>
       </section>
 
@@ -88,14 +113,17 @@ export default function CreateAuthShell({ children, heading, description }: Prop
         </div>
       </section>
 
-      <div className="relative -mt-[52px] px-4 pb-8 xl:mt-0 xl:flex xl:flex-1 xl:items-center xl:justify-center xl:p-12">
-        <Card variant="elevated" className="mx-auto w-full max-w-[456px] xl:mx-0">
-          <div className="p-5 min-[375px]:p-6 sm:p-10">
-            <h1 className="create-display text-[28px] min-[375px]:text-[32px] sm:text-[42px]">{heading}</h1>
-            {description && <p className="mt-2.5 hidden text-[15px] leading-normal text-[var(--tikkitte-ink-soft)] sm:block">{description}</p>}
-            <div className="mt-6 sm:mt-7">{children}</div>
-          </div>
-        </Card>
+      <div className="flex flex-1 flex-col">
+        <div className="relative -mt-[52px] px-4 pb-8 xl:mt-0 xl:flex xl:flex-1 xl:items-center xl:justify-center xl:px-12 xl:pt-12">
+          <Card variant="elevated" className="mx-auto w-full max-w-[456px] xl:mx-0">
+            <div className="p-5 min-[375px]:p-6 sm:p-10">
+              <h1 className="create-display text-[28px] min-[375px]:text-[32px] sm:text-[42px]">{heading}</h1>
+              {description && <p className={`mt-2.5 text-[15px] leading-normal text-[var(--tikkitte-ink-soft)] ${hideDescriptionOnPhone ? 'hidden sm:block' : ''}`}>{description}</p>}
+              <div className="mt-6 sm:mt-7">{children}</div>
+            </div>
+          </Card>
+        </div>
+        <AuthFooter />
       </div>
     </main>
   )
