@@ -43,6 +43,10 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
   const serviceFeeMinor = computeServiceFeeMinor(depositMinor, serviceFeeBps)
   const totalMinor = depositMinor + serviceFeeMinor
   const checkoutAmount = terms ? balanceMoney : formatMinor
+  const setAgreement = (checked: boolean) => {
+    setAcknowledged(checked)
+    if (checked && acknowledgementMissing) { setAcknowledgementMissing(false); setError(null) }
+  }
 
   const checkout = async () => {
     if (inFlight.current) return
@@ -198,14 +202,18 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
       </section>
       <div className={styles.checkout}>
         {(acknowledgement || terms) ? (
-          <div className={`${styles.agreement} ${acknowledgementMissing && !acknowledged ? styles.agreementMissing : ''}`}>
+          // The whole box toggles the checkbox. Clicks on the input or its labels
+          // already toggle it natively, so they're skipped here.
+          <div className={`${styles.agreement} ${acknowledgementMissing && !acknowledged ? styles.agreementMissing : ''}`}
+            onClick={event => {
+              if (loading || (event.target as HTMLElement).closest('input, label')) return
+              setAgreement(!acknowledged)
+            }}>
             <label htmlFor={`${id}-agree`} className={styles.checkTarget}>
               <input id={`${id}-agree`} type="checkbox" required checked={acknowledged} disabled={loading}
                 aria-describedby={`${id}-terms`} aria-invalid={acknowledgementMissing && !acknowledged || undefined}
-                onChange={event => {
-                  setAcknowledged(event.target.checked)
-                  if (event.target.checked && acknowledgementMissing) { setAcknowledgementMissing(false); setError(null) }
-                }} aria-label={terms ? undefined : 'Agree before paying'} className={styles.checkbox} />
+                onChange={event => setAgreement(event.target.checked)}
+                aria-label={terms ? undefined : 'Agree before paying'} className={styles.checkbox} />
             </label>
             <div>
               {terms ? <>
