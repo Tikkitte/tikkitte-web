@@ -101,7 +101,9 @@ function PackageEditor({
       p_enabled: draft.enabled,
     })
     if (error || !data) {
-      setMessage(error?.message.includes('ERR_PACKAGE_LOCKED')
+      setMessage(error?.message.includes('ERR_PACKAGE_PRICE_LOCKED')
+        ? 'Prices are fixed for this event.'
+        : error?.message.includes('ERR_PACKAGE_LOCKED')
         ? 'This table changed while you were editing. Refresh to see its status.'
         : 'Could not save this table.')
       setSaving(false)
@@ -144,19 +146,31 @@ function PackageEditor({
             Tier name
             <input className={`${inputClass} mt-1`} value={draft.tier_name} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, tier_name: event.target.value }))} />
           </label>
-          <label className="text-xs font-medium text-gray-500">
-            Guest capacity
-            <input className={`${inputClass} mt-1`} type="number" min={1} max={50} value={draft.guest_capacity} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, guest_capacity: Number(event.target.value) }))} />
-          </label>
+          {balanceMode ? (
+            <div className="text-xs font-medium text-gray-500">Guests<p className="mt-1 text-sm text-[var(--tikkitte-ink)]">{value.guest_capacity}</p></div>
+          ) : (
+            <label className="text-xs font-medium text-gray-500">
+              Guest capacity
+              <input className={`${inputClass} mt-1`} type="number" min={1} max={50} value={draft.guest_capacity} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, guest_capacity: Number(event.target.value) }))} />
+            </label>
+          )}
         </div>
-        <label className="text-xs font-medium text-gray-500">
-          {balanceMode ? 'Full price (GHS)' : 'Minimum spend (GHS)'}
-          <input className={`${inputClass} mt-1`} type="number" min={0} value={draft.min_spend} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, min_spend: Number(event.target.value) }))} />
-        </label>
-        <label className="text-xs font-medium text-gray-500">
-          Deposit (GHS)
-          <input className={`${inputClass} mt-1`} type="number" min={1} value={draft.deposit} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, deposit: Number(event.target.value) }))} />
-        </label>
+        {balanceMode ? <>
+          <dl className="space-y-2 text-sm">
+            <div className="flex justify-between gap-3"><dt>Full price</dt><dd>{formatGhs(value.min_spend)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>Deposit</dt><dd>{formatGhs(value.deposit)}</dd></div>
+          </dl>
+          <p className="text-xs text-[var(--tikkitte-ink-soft)]">Prices are fixed for this event.</p>
+        </> : <>
+          <label className="text-xs font-medium text-gray-500">
+            Minimum spend (GHS)
+            <input className={`${inputClass} mt-1`} type="number" min={0} value={draft.min_spend} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, min_spend: Number(event.target.value) }))} />
+          </label>
+          <label className="text-xs font-medium text-gray-500">
+            Deposit (GHS)
+            <input className={`${inputClass} mt-1`} type="number" min={1} value={draft.deposit} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, deposit: Number(event.target.value) }))} />
+          </label>
+        </>}
       </div>
 
       <label className="mt-3 block text-xs font-medium text-gray-500">
