@@ -1,3 +1,4 @@
+import { tableSalesClosed } from '@/lib/table-balance'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { isValidUUID } from '@/lib/validation'
@@ -12,14 +13,14 @@ export default async function TablesPage({ params }: { params: Promise<{ id: str
   const supabase = await createClient()
   const { data: event } = await supabase
     .from('event')
-    .select('id, slug, name, date, end_date, published, cancelled, floor_plan_venue, table_deposit_counts_toward_min_spend')
+    .select('id, slug, name, date, end_date, published, cancelled, floor_plan_venue, table_deposit_counts_toward_min_spend, table_balance_due_by, table_balance_window_hours, table_balance_payee, table_balance_instagram')
     .eq(isValidUUID(id) ? 'id' : 'slug', id)
     .eq('published', true)
     .eq('cancelled', false)
     .maybeSingle()
 
   const venue = getFloorPlanVenue(event?.floor_plan_venue)
-  if (!event || !venue || eventHasEnded(event.date, event.end_date)) notFound()
+  if (!event || !venue || eventHasEnded(event.date, event.end_date) || tableSalesClosed(event)) notFound()
 
   const [{ data: packages, error }, fee] = await Promise.all([
     supabase.rpc('get_public_event_tables', { p_event_id: event.id }),
@@ -30,6 +31,7 @@ export default async function TablesPage({ params }: { params: Promise<{ id: str
 
   return (
     <FloorPlanPicker
+      balanceEvent={event}
       venue={venue.key}
       eventId={event.id}
       eventSlug={event.slug ?? event.id}

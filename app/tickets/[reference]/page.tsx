@@ -1,3 +1,5 @@
+import TableInstagram from '@/components/TableInstagram'
+import { balanceMessage, balanceMoney, formatBalanceDate, type BalanceTerms } from '@/lib/table-balance'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
@@ -35,7 +37,10 @@ type EventRow = {
   maps_link: string | null
 }
 
+type ReservationStatus = { state: 'balance_due' | 'paid_in_full' | 'released' | 'redeemed'; deadline: string; balance_cents: number; released_at: string | null }
+
 type PaymentRow = {
+  paid_at: string | null
   status: string
   amount: number | null
   service_fee_cents: number | null
@@ -56,7 +61,7 @@ const getTicketData = cache(async (reference: string) => {
   const [paymentResult, ticketsResult] = await Promise.all([
     supabase
       .from('payments')
-      .select('status, amount, service_fee_cents, metadata, event:event_id(id, slug, name, date, time, venue, image, maps_link)')
+      .select('paid_at, status, amount, service_fee_cents, metadata, event:event_id(id, slug, name, date, time, venue, image, maps_link)')
       .eq('reference', reference)
       .maybeSingle()
       .overrideTypes<PaymentRow, { merge: false }>(),
@@ -77,7 +82,15 @@ const getTicketData = cache(async (reference: string) => {
   const payment = paymentResult.data
   if (!payment || (payment.status !== 'success' && payment.status !== 'free')) return null
 
+  let reservation: ReservationStatus | null = null
+  const metadata = payment.metadata as { balance_terms?: BalanceTerms } | null
+  if (metadata?.balance_terms) {
+    const { data: status, error } = await supabase.rpc('get_table_reservation_status', { p_reference: reference })
+    if (error || !status) throw new Error('Could not load the table reservation status.')
+    reservation = status as ReservationStatus
+  }
   return {
+    reservation,
     payment,
     userTickets: ticketsResult.data ?? [],
     event: payment.event,
@@ -99,7 +112,7 @@ export default async function TicketPage({ params }: Props) {
   const data = await getTicketData(reference)
   if (!data) notFound()
 
-  const { payment, userTickets, event } = data
+  const { payment, userTickets, event, reservation } = data
   const totalAmount = payment.amount ? Number(payment.amount) / 100 : 0
   // Display-only: part of some ticket prices is shown as fees (lib/display-price.ts).
   // Uses the price this order was paid at, so a later price change can't alter it.
@@ -124,6 +137,8 @@ export default async function TicketPage({ params }: Props) {
         depositCounts: metadata.deposit_counts_toward_min_spend !== false,
       }
     : null
+
+  const terms = metadata.balance_terms as BalanceTerms | undefined
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
@@ -164,10 +179,10 @@ export default async function TicketPage({ params }: Props) {
 
       {/* Tickets */}
       <h2 className="mb-1 text-sm font-bold uppercase tracking-[0.16em] text-[#2565D0]">
-        Your Tickets
+        {terms ? 'Your table' : 'Your Tickets'}
       </h2>
       <p className="mb-4 text-xs text-[#8a887c]">
-        Screenshot or save each QR code below so it&apos;s on hand even offline.
+        {reservation?.state === 'released' ? 'Reservation released' : terms ? 'Screenshot or save your QR so it is on hand even offline.' : "Screenshot or save each QR code below so it's on hand even offline."}
       </p>
 
       <div className="space-y-4 mb-8">
@@ -187,7 +202,20 @@ export default async function TicketPage({ params }: Props) {
                     <span> &middot; {unitPriceOf(ut) === 0 ? 'Free' : `GH₵ ${displayTicketPrice(ut.ticket_type_id, unitPriceOf(ut)!)}`}</span>
                   )}
                 </p>
-                {tableDetails && (
+                {tableDetails && terms && reservation && (
+                  <div className="mt-3 rounded-xl bg-[#EFFBFE] p-3 text-sm text-[#164E63]">
+                    {reservation.state === 'released' ? <p>This reservation was released on {reservation.released_at ? formatBalanceDate(reservation.released_at) : 'the recorded release date'} because the balance wasn&apos;t paid by the deadline. The deposit is non-refundable.</p> : <>
+                      <p className="font-semibold">{tableDetails.tierName}</p>
+                      <p>Table nickname: {String(metadata.table_nickname ?? '')}</p>
+                      <p>Guests: {tableDetails.guestCapacity}</p>
+                      <p>Deposit paid: {balanceMoney(Math.round(tableDetails.deposit * 100))}</p>
+                      <p>Processing fee paid: {balanceMoney(Number(payment.service_fee_cents ?? 0))}</p>
+                      <p>Collect all {tableDetails.guestCapacity} wristbands at the entrance with this QR. You&apos;re responsible for handing them to your guests.</p>
+                      {reservation.state === 'balance_due' ? <><p>Balance to {terms.payee}: {balanceMoney(reservation.balance_cents)}, due by {formatBalanceDate(reservation.deadline)}.</p><p>No cash on the day.</p><p>The QR only works at the door once {terms.payee} confirms the balance.</p></> : <p className="font-semibold">{reservation.state === 'redeemed' ? 'Checked in' : 'Balance received'}</p>}
+                    </>}
+                  </div>
+                )}
+                {tableDetails && !terms && (
                   <div className="mt-3 rounded-xl bg-[#EFFBFE] p-3 text-sm text-[#164E63]">
                     <p className="font-semibold">{tableDetails.tierName}</p>
                     <p>Deposit paid: GHS {tableDetails.deposit.toLocaleString('en-GH')}</p>
@@ -198,12 +226,13 @@ export default async function TicketPage({ params }: Props) {
                 )}
               </div>
               <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700">
-                Confirmed
+                {reservation?.state === 'released' ? 'Released' : reservation?.state === 'redeemed' ? 'Checked in' : 'Confirmed'}
               </span>
             </div>
 
             {/* QR Code */}
-            <TicketQrCode ticketId={ut.id} initialQrCode={ut.qr_code} />
+            {reservation?.state !== 'released' && <TicketQrCode ticketId={ut.id} initialQrCode={ut.qr_code} />}
+            {terms && tableDetails && reservation?.state === 'balance_due' && <TableInstagram handle={terms.instagram} message={balanceMessage({ reference, terms, code: tableDetails.tableCode, tier: tableDetails.tierName, nickname: String(metadata.table_nickname ?? '') })} />}
           </div>
         ))}
       </div>

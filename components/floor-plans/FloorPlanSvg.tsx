@@ -23,9 +23,9 @@ export type TableStyle = {
   strokeOpacity: number
 }
 
-function tableStateLabel(table: TablePackage | undefined): string {
+function tableStateLabel(table: TablePackage | undefined, disabledLabel = 'Disabled'): string {
   if (!table) return 'Unavailable'
-  if (!table.enabled) return 'Disabled'
+  if (!table.enabled) return table.held ? 'Not for sale' : disabledLabel
   if (table.reservation_status === 'awaiting_payment') return 'Payment in progress'
   if (table.reservation_status === 'booked') return 'Booked'
   return 'Available'
@@ -41,6 +41,8 @@ type Props = {
   className?: string
   theme?: FloorPlanTheme
   accentColor?: string
+  disabledLabel?: string
+  labelSize?: number
 }
 
 export default function FloorPlanSvg({
@@ -53,6 +55,8 @@ export default function FloorPlanSvg({
   className,
   theme = 'dark',
   accentColor,
+  disabledLabel,
+  labelSize,
 }: Props) {
   const venue = getFloorPlanVenue(venueKey)
   if (!venue) return null
@@ -94,7 +98,7 @@ export default function FloorPlanSvg({
             key={geometry.table_code}
             role={onSelect ? 'button' : undefined}
             tabIndex={selectable ? 0 : undefined}
-            aria-label={`${geometry.table_code}, ${tableStateLabel(table)}`}
+            aria-label={`${geometry.table_code}, ${tableStateLabel(table, disabledLabel)}`}
             aria-pressed={onSelect ? isSelected : undefined}
             aria-disabled={onSelect ? !selectable : undefined}
             onClick={selectable ? () => onSelect?.(geometry.table_code) : undefined}
@@ -110,12 +114,14 @@ export default function FloorPlanSvg({
             }
             className={selectable ? 'cursor-pointer outline-none' : undefined}
           >
-            {isRound ? (
+            {geometry.outline === 'l' ? (
+              <path d={`M${geometry.x},${geometry.y} h${geometry.width * 0.42} v${geometry.height * 0.55} h${geometry.width * 0.58} v${geometry.height * 0.45} h-${geometry.width} Z`} fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth={isSelected ? 2.5 : 1.5} />
+            ) : isRound ? (
               <ellipse cx={geometry.x + geometry.width / 2} cy={geometry.y + geometry.height / 2} rx={geometry.width / 2} ry={geometry.height / 2} fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth={isSelected ? 2.5 : 1.5} />
             ) : (
               <rect x={geometry.x} y={geometry.y} width={geometry.width} height={geometry.height} rx={geometry.table_kind === 'section' ? 6 : 3} fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth={isSelected ? 2.5 : 1.5} strokeDasharray={geometry.table_kind === 'section' ? '6 4' : undefined} />
             )}
-            <text x={geometry.x + geometry.width / 2} y={geometry.y + geometry.height / 2 + 4} textAnchor="middle" fontSize={geometry.width < 55 ? 10 : 12} fontWeight="700" letterSpacing="1" fill={isSelected ? t.selectedLabel : t.label} fillOpacity={0.9}>{geometry.table_code}</text>
+            <text x={geometry.x + geometry.width / 2} y={geometry.y + geometry.height * (geometry.outline === 'l' ? 0.82 : 0.5) + 4} textAnchor="middle" fontSize={labelSize ?? (geometry.table_code.startsWith('C') || geometry.table_code.startsWith('VL') ? 23 : geometry.width < 55 ? 10 : 12)} fontWeight="700" letterSpacing="1" fill={isSelected ? t.selectedLabel : t.label} fillOpacity={0.9}>{geometry.table_code}</text>
           </g>
         )
       })}

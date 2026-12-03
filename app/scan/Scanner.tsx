@@ -14,16 +14,19 @@ type CachedTicket = {
   quantity: number
   table_code: string | null
   buyer_name: string | null
+  tier_name: string | null
+  admission_block: 'balance_due' | 'released' | 'needs_connection' | null
 }
 
 type SessionInfo = ScannerSession
 
 // What door staff see for a known ticket, whether it is valid or already used.
-type TicketDetails = { ticketType: string; quantity: number; tableCode: string | null; buyerName: string | null }
+type TicketDetails = { ticketType: string; quantity: number; tableCode: string | null; buyerName: string | null; tierName: string | null }
 
 type TicketScanResult =
   | ({ status: 'success' } & TicketDetails)
   | ({ status: 'already_used'; scannedAt: string | null } & TicketDetails)
+  | ({ status: 'balance_due' | 'released' | 'needs_connection'; offline?: boolean } & TicketDetails)
   | { status: 'ticket_not_found' }
   | { status: 'wrong_event' }
   | { status: 'event_not_found' }
@@ -42,7 +45,7 @@ type ScanLogEntry = {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function cacheKey(eventId: string) {
-  return `scan_cache_v2_${eventId}`
+  return `scan_cache_v3_${eventId}`
 }
 
 function getCache(eventId: string): Map<string, CachedTicket> {
@@ -58,6 +61,12 @@ function getCache(eventId: string): Map<string, CachedTicket> {
 
 function saveCache(eventId: string, tickets: CachedTicket[]) {
   localStorage.setItem(cacheKey(eventId), JSON.stringify(tickets))
+}
+
+function mergeTicketCache(eventId: string, tickets: CachedTicket[]) {
+  const pending = new Set(getQueue().filter(item => item.eventId === eventId).map(item => item.ticketId))
+  const cached = getCache(eventId)
+  saveCache(eventId, tickets.map(ticket => pending.has(ticket.ticket_id) || cached.get(ticket.ticket_id)?.used ? { ...ticket, used: true } : ticket))
 }
 
 function markCacheUsed(eventId: string, ticketId: string) {
@@ -112,17 +121,18 @@ function playFeedbackTone(kind: 'success' | 'reject', ctx: AudioContext) {
   })
 }
 
-function ticketDetails(fields: { ticket_type?: string | null; quantity?: number | null; table_code?: string | null; buyer_name?: string | null }): TicketDetails {
+function ticketDetails(fields: { ticket_type?: string | null; quantity?: number | null; table_code?: string | null; buyer_name?: string | null; tier_name?: string | null }): TicketDetails {
   return {
     ticketType: fields.ticket_type?.trim() || 'Ticket',
     quantity: fields.quantity ?? 1,
     tableCode: fields.table_code ?? null,
+    tierName: fields.tier_name ?? null,
     buyerName: fields.buyer_name?.trim() || null,
   }
 }
 
 function admitLine(t: TicketDetails) {
-  if (t.tableCode) return `Table ${t.tableCode} · Admit ${t.quantity} guests`
+  if (t.tableCode) return `Table ${t.tableCode}${t.tierName ? ` · ${t.tierName}` : ''} · ${t.quantity} wristbands`
   return t.quantity > 1 ? `×${t.quantity} tickets` : '×1 ticket'
 }
 
@@ -152,6 +162,12 @@ function scanSummary(r: TicketScanResult): { title: string; detail: string } {
         detail: [`Already used${r.scannedAt ? ` at ${formatScannedAt(r.scannedAt)}` : ''}`, r.buyerName, admitLine(r)]
           .filter(Boolean).join(' · '),
       }
+    case 'balance_due':
+      return { title: 'Balance not paid', detail: `Don't admit. Ask the guest to contact LTL. ${admitLine(r)}${r.offline ? ' This phone is offline, so the balance may have been paid since. Scan again when online.' : ''}` }
+    case 'released':
+      return { title: 'Reservation released', detail: `Don't admit. ${admitLine(r)}` }
+    case 'needs_connection':
+      return { title: 'Connect to check this table.', detail: `This phone's ticket list is from before the balance deadline. ${admitLine(r)}` }
     case 'ticket_not_found':
       return { title: 'Not found', detail: 'Ticket not valid for this event' }
     case 'wrong_event':
@@ -253,9 +269,7 @@ export default function Scanner() {
             if (sessionRef.current?.token!==stored.token) return
             if (isInvalidScannerSession(error)) invalidateSession('Scanner access expired or was disabled. Ask your organizer for a current code.')
             else if (data) {
-              const pending=new Set(getQueue().filter(item=>item.eventId===stored.eventId).map(item=>item.ticketId))
-              const cached=getCache(stored.eventId)
-              saveCache(stored.eventId,(data as CachedTicket[]).map(ticket=>pending.has(ticket.ticket_id) || cached.get(ticket.ticket_id)?.used ? {...ticket,used:true} : ticket))
+              mergeTicketCache(stored.eventId, data as CachedTicket[])
             }
           })
       }
@@ -305,7 +319,7 @@ export default function Scanner() {
       const pending = getQueue()
       localStorage.setItem('scan_queue_v2', JSON.stringify(pending))
       localStorage.removeItem('scan_queue')
-      Object.keys(localStorage).filter(key => key.startsWith('scan_cache_') && !key.startsWith('scan_cache_v2_'))
+      Object.keys(localStorage).filter(key => key.startsWith('scan_cache_') && !key.startsWith('scan_cache_v3_'))
         .forEach(key => localStorage.removeItem(key))
     } catch { /* Storage may be unavailable; session start reports cache failures. */ }
   }, [])
@@ -332,7 +346,10 @@ export default function Scanner() {
           showResult({ status: 'error', message: 'Offline scans are still pending. Reconnect to retry.' })
           break
         }
-        if (data.ok || data.error === 'already_used') {
+        if (data.ok || data.error === 'already_used' || data.error === 'balance_due' || data.error === 'released') {
+          if (data.error === 'balance_due' || data.error === 'released') {
+            setScanLog(previous => [logEntryFromResult({ status: data.error, ...ticketDetails(data) }), ...previous].slice(0, SCAN_LOG_LIMIT))
+          }
           markCacheUsed(item.eventId, item.ticketId)
           removeQueued(item)
         }
@@ -347,6 +364,23 @@ export default function Scanner() {
     return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline, session])
+
+  useEffect(() => {
+    if (!session) return
+    let active = true
+    async function refreshTickets() {
+      if (!navigator.onLine) return
+      try {
+        const { data, error } = await supabase.rpc('get_event_tickets_for_cache', { p_event_id: session!.eventId, p_session_token: session!.token })
+        if (!active || sessionRef.current?.token !== session!.token) return
+        if (isInvalidScannerSession(error)) invalidateSession('Scanner access expired or was disabled. Enter your code again.')
+        else if (data) mergeTicketCache(session!.eventId, data as CachedTicket[])
+      } catch { /* Keep the last list when refreshing fails. */ }
+    }
+    const timer = setInterval(() => void refreshTickets(), 5 * 60 * 1000)
+    window.addEventListener('online', refreshTickets)
+    return () => { active = false; clearInterval(timer); window.removeEventListener('online', refreshTickets) }
+  }, [session, supabase])
 
   // Session expiry also applies while offline. Revocation requires reconnecting.
   useEffect(() => {
@@ -395,7 +429,7 @@ export default function Scanner() {
         setPinError('Could not load ticket data. Try again.')
         return
       }
-      saveCache(scannerSession.eventId, tickets as CachedTicket[])
+      mergeTicketCache(scannerSession.eventId, tickets as CachedTicket[])
       saveScannerSession(localStorage,scannerSession)
       sessionRef.current=scannerSession
       setSession(scannerSession)
@@ -538,6 +572,7 @@ export default function Scanner() {
         quantity?: number
         table_code?: string | null
         buyer_name?: string | null
+        tier_name?: string | null
         scanned_at?: string | null
       }
 
@@ -548,6 +583,8 @@ export default function Scanner() {
         invalidateSession('Scanner access expired or was disabled. Ask your organizer for a current code.')
       } else if (res.error === 'already_used') {
         showResult({ status: 'already_used', scannedAt: res.scanned_at ?? null, ...ticketDetails(res) })
+      } else if (res.error === 'balance_due' || res.error === 'released') {
+        showResult({ status: res.error, ...ticketDetails(res) })
       } else if (res.error === 'ticket_not_found') {
         showResult({ status: 'ticket_not_found' })
       } else if (res.error === 'wrong_event') {
@@ -576,6 +613,10 @@ export default function Scanner() {
       return
     }
 
+    if (ticket.admission_block) {
+      showResult({ status: ticket.admission_block, offline: true, ...ticketDetails(ticket) })
+      return
+    }
     markCacheUsed(currentSession.eventId, ticketId)
     enqueue({ ticketId, eventId: currentSession.eventId, ts: Date.now() })
     showResult({ status: 'success', ...ticketDetails(ticket) })
@@ -812,8 +853,16 @@ export default function Scanner() {
               </div>
               <p className="text-3xl font-bold mb-1" style={{ color: '#ECEDEE' }}>Valid</p>
               <TicketDetailLines details={result} />
+              {result.tableCode && <p className="mt-4 text-2xl font-bold text-white">Hand over {result.quantity} wristbands</p>}
             </>
           )}
+
+          {(result.status === 'balance_due' || result.status === 'released' || result.status === 'needs_connection') && <>
+            <p className="mb-3 text-2xl font-bold text-white">{scanSummary(result).title}</p>
+            <TicketDetailLines details={result} />
+            <p className="mt-3 max-w-sm text-base text-white">{result.status === 'balance_due' ? "Balance not paid. Don't admit. Ask the guest to contact LTL." : result.status === 'released' ? "Reservation released. Don't admit." : "This phone's ticket list is from before the balance deadline."}</p>
+            {result.status === 'balance_due' && result.offline && <p className="mt-2 text-sm text-white">This phone is offline, so the balance may have been paid since. Scan again when online.</p>}
+          </>}
 
           {result.status === 'already_used' && (
             <>

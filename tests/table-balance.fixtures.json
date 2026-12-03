@@ -1,0 +1,54 @@
+{
+  "terms": {
+    "due_by": "2026-12-31T23:59:00Z",
+    "window_hours": 72,
+    "payee": "LTL",
+    "instagram": "ltlforevr",
+    "balance_cents": 2100000
+  },
+  "reference": "TBL-3f9c2a1e-7b4d-4c1a-9e2f-0a1b2c3d4e5f",
+  "short": "TBL-3F9C2A1E",
+  "message": "Hi LTL, I'd like to pay the balance for my table.\nBooking: TBL-3F9C2A1E\nPackage: TIGER (table C7)\nTable nickname: Kofi's 30th\nBalance: GHS 21,000",
+  "ack": "I agree to pay the GHS 21,000 balance directly to LTL within 72 hours of this payment, and no later than 31 Dec 2026, 11:59 PM GMT. No cash is accepted on the day. If I miss the deadline, LTL may release my table and keep my deposit. All purchases are final and non-refundable, and I waive any right to dispute this charge on the basis of refund eligibility.",
+  "deadlines": [
+    [
+      "2026-12-01T12:00:00Z",
+      "2026-12-04T12:00:00.000Z"
+    ],
+    [
+      "2026-12-30T12:00:00Z",
+      "2026-12-31T23:59:00.000Z"
+    ]
+  ],
+  "instagram": [
+    [
+      " @KOFI._ ",
+      "kofi._"
+    ],
+    [
+      "https://www.instagram.com/Kofi/",
+      "kofi"
+    ],
+    [
+      "instagram.com/Kofi?x=1",
+      "kofi"
+    ],
+    [
+      "",
+      null
+    ],
+    [
+      "invalid!",
+      null
+    ],
+    [
+      "https://evil.test/kofi",
+      null
+    ],
+    [
+      "https://instagram.com/p/abc",
+      null
+    ]
+  ],
+  "date": "31 Dec 2026, 11:59 PM GMT"
+}

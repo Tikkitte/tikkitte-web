@@ -1,6 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import TableBookings, { type TableBookingsData } from '@/components/TableBookings'
+import { type BalanceEvent } from '@/lib/table-balance'
+import { useCallback, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { formatGhs } from '@/lib/aria-tables'
 import { getFloorPlanVenue, type FloorPlanVenueKey } from '@/lib/floor-plan-venues'
@@ -8,6 +10,7 @@ import FloorPlanSvg, { UNAVAILABLE_TABLE_FILL, type TableStyle } from '@/compone
 import type { TablePackage } from '@/lib/types'
 
 type Props = {
+  balanceEvent?: BalanceEvent
   eventId: string
   venue: FloorPlanVenueKey
   initialPackages: TablePackage[]
@@ -61,9 +64,11 @@ function getMapTableStyle(table: TablePackage | undefined, isSelected: boolean):
 }
 
 function PackageEditor({
+  balanceMode = false,
   value,
   onSaved,
 }: {
+  balanceMode?: boolean
   value: TablePackage
   onSaved: (value: TablePackage) => void
 }) {
@@ -145,7 +150,7 @@ function PackageEditor({
           </label>
         </div>
         <label className="text-xs font-medium text-gray-500">
-          Minimum spend (GHS)
+          {balanceMode ? 'Full price (GHS)' : 'Minimum spend (GHS)'}
           <input className={`${inputClass} mt-1`} type="number" min={0} value={draft.min_spend} disabled={!editable} onChange={(event) => updateDraft((current) => ({ ...current, min_spend: Number(event.target.value) }))} />
         </label>
         <label className="text-xs font-medium text-gray-500">
@@ -155,7 +160,7 @@ function PackageEditor({
       </div>
 
       <label className="mt-3 block text-xs font-medium text-gray-500">
-        Bottles — one per line
+        Bottles, one per line
         <textarea
           className={`${inputClass} mt-1 min-h-24 resize-y`}
           value={draft.bottles.join('\n')}
@@ -181,7 +186,17 @@ function PackageEditor({
   )
 }
 
-export default function TablePackageManager({ eventId, venue: venueKey, initialPackages, initialLive, initialDepositCountsTowardMinSpend }: Props) {
+export default function TablePackageManager({ balanceEvent = {}, eventId, venue: venueKey, initialPackages, initialLive, initialDepositCountsTowardMinSpend }: Props) {
+  const balanceMode = !!balanceEvent.table_balance_due_by
+  const [bookingData, setBookingData] = useState<TableBookingsData | null>(null)
+  const reloadPackages = useCallback(async () => {
+    const { data } = await createClient().from('table_package').select('id, event_id, ticket_type_id, table_code, table_kind, tier_name, guest_capacity, min_spend, deposit, bottles, enabled, held, balance_paid_at, reservation_status').eq('event_id', eventId)
+    if (data) setPackages((data as TablePackage[]).map(normalizePackage))
+  }, [eventId])
+  const onBookingsLoaded = useCallback((data: TableBookingsData) => {
+    setBookingData(data)
+    void reloadPackages()
+  }, [reloadPackages])
   const venue = getFloorPlanVenue(venueKey)
   const venueName = venue?.name ?? 'Venue'
   const [packages, setPackages] = useState(initialPackages.map(normalizePackage))
@@ -243,7 +258,7 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
       p_live: nextLive,
     })
     if (liveError || data === null) {
-      setError(nextLive ? 'Could not go live.' : 'Could not take tables offline.')
+      setError(liveError?.message.includes('ERR_TABLE_TERMS_INCOMPLETE') ? 'Ask an admin to complete the table buyer fee and commission before going live.' : nextLive ? 'Could not go live.' : 'Could not take tables offline.')
       setTogglingLive(false)
       return
     }
@@ -284,7 +299,7 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
       </div>
 
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-      <div className="create-card p-5">
+      {!balanceMode && <div className="create-card p-5">
         <label className="flex items-start gap-3 text-sm font-semibold">
           <input type="checkbox" checked={depositCounts} disabled={savingTerms} onChange={(event) => saveDepositTerms(event.target.checked)} className="mt-0.5 h-4 w-4" />
           Deposits count toward minimum spend
@@ -292,27 +307,40 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
         <p className="mt-2 text-xs text-[var(--tikkitte-ink-soft)]">Applies to all new table bookings for this event. When off, guests pay the deposit in addition to the full minimum spend at the venue. Existing bookings keep their original terms.</p>
         {savingTerms && <p role="status" className="mt-2 text-xs">Saving…</p>}
       </div>
+      }
       {packages.length > 0 && !live && (
         <p className="mt-3 text-xs text-gray-500">Edit prices, tiers, and bottles below, then click Go live when you&apos;re ready for guests to see and reserve these tables.</p>
       )}
 
       {packages.length > 0 && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          {!balanceMode && <div className="grid gap-3 sm:grid-cols-3">
             <div className="create-card p-5"><p className="text-sm text-[var(--tikkitte-ink-faint)]">Tables booked</p><p className="create-display mt-1 text-[30px]">{booked.length}<span className="ml-1 text-lg text-[var(--tikkitte-ink-faint)]">/{packages.length}</span></p></div>
             <div className="create-card p-5"><p className="text-sm text-[var(--tikkitte-ink-faint)]">Expected table guests</p><p className="create-display mt-1 text-[30px]">{expectedGuests}</p></div>
             <div className="create-card p-5"><p className="text-sm text-[var(--tikkitte-ink-faint)]">Deposits collected</p><p className="create-display mt-1 text-[30px]">{formatGhs(deposits)}</p></div>
           </div>
 
+          }
+          {balanceMode && <TableBookings eventId={eventId} cap={balanceEvent.table_balance_due_by!} payee={balanceEvent.table_balance_payee ?? undefined} selectedPackageId={selected?.id} capacity={packages.filter(t => !t.held).length} onData={onBookingsLoaded} onChanged={() => void reloadPackages()} />}
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="create-card overflow-hidden p-4">
               <div className="p-2">
                 <FloorPlanSvg
+                  labelSize={balanceMode ? 23 : undefined}
+                  disabledLabel={balanceMode ? 'Not for sale' : undefined}
                   venue={venueKey}
                   packages={packages}
                   selectedCode={selectedCode}
                   onSelect={setSelectedCode}
-                  getTableStyle={getMapTableStyle}
+                  getTableStyle={(table, selected) => {
+                    const booking = bookingData?.bookings.find(b => b.package_id === table?.id)
+                    if (balanceMode && !selected && booking) {
+                      const paid = !!booking.balance_paid_at
+                      const overdue = !paid && Date.now() > Date.parse(booking.deadline)
+                      return { fill: paid ? '#059669' : overdue ? '#dc2626' : '#d97706', fillOpacity: 0.85, stroke: '#191917', strokeOpacity: 0.6 }
+                    }
+                    return getMapTableStyle(table, selected)
+                  }}
                   theme="light"
                   accentColor={MAP_ACCENT}
                 />
@@ -320,8 +348,9 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
               <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[var(--tikkitte-cream-border)] px-2 py-3 text-[11px] text-[var(--tikkitte-ink-faint)]">
                 <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-[#2e6fe6]" />Available</span>
                 <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />In progress</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-gray-500" />Booked</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-[rgba(23,17,14,0.2)] bg-[rgba(23,17,14,0.04)]" />Disabled</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-gray-500" />{balanceMode ? 'Deposit paid' : 'Booked'}</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-[rgba(23,17,14,0.2)] bg-[rgba(23,17,14,0.04)]" />{balanceMode ? 'Not for sale' : 'Disabled'}</span>
+                {balanceMode && <><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-red-600" />Overdue</span><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />Paid in full</span></>}
               </div>
             </div>
 
@@ -335,7 +364,7 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
                 >
                   {packages.map((table) => (
                     <option key={table.id} value={table.table_code}>
-                      {table.table_code} — {statusLabel(table.reservation_status)}{!table.enabled ? ' (disabled)' : ''}
+                      {table.table_code} · {statusLabel(table.reservation_status)}{!table.enabled ? ' (not for sale)' : ''}
                     </option>
                   ))}
                 </select>
@@ -343,7 +372,7 @@ export default function TablePackageManager({ eventId, venue: venueKey, initialP
 
               {selected && (
                 <div className="mt-3">
-                  <PackageEditor key={selected.id} value={selected} onSaved={updatePackage} />
+                  {selected.held ? <p>Not for sale</p> : <PackageEditor balanceMode={balanceMode} key={selected.id} value={selected} onSaved={updatePackage} />}
                 </div>
               )}
             </div>

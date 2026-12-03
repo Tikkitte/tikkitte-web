@@ -26,6 +26,10 @@ export type Event = {
   floor_plan_venue: 'aria' | 'enzo' | null
   aria_tables_live: boolean
   table_deposit_counts_toward_min_spend: boolean
+  table_balance_due_by?: string | null
+  table_balance_window_hours?: number | null
+  table_balance_payee?: string | null
+  table_balance_instagram?: string | null
   image: string[] | null
   cancellation_requested_at: string | null
   cancelled: boolean
@@ -76,6 +80,8 @@ export type TablePackage = {
   bottles: string[]
   enabled: boolean
   reservation_status: 'available' | 'awaiting_payment' | 'booked'
+  held?: boolean
+  balance_paid_at?: string | null
   created_at?: string
   updated_at?: string
 }
@@ -233,6 +239,7 @@ export type FeeTerm = {
   saleKind: SaleKind
   buyerFeePercent: number | null
   commissionPercent: number | null
+  commissionPerGuestCents?: number | null
   effectiveBuyerFeePercent: number
   effectiveCommissionPercent: number | null
   buyerFeeSource: string
@@ -247,6 +254,7 @@ export type EventFeeTerms = {
   log: Array<{
     id: string; sale_kind: SaleKind; old_buyer_fee_percent: number | null; new_buyer_fee_percent: number | null
     old_commission_percent: number | null; new_commission_percent: number | null
+    old_commission_per_guest_cents?: number | null; new_commission_per_guest_cents?: number | null
     changed_by: string; reason: string; created_at: string
   }>
 }

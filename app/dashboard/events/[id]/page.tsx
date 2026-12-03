@@ -179,7 +179,7 @@ export default async function EventDetailPage({
     event.floor_plan_venue
       ? supabase
           .from('table_package')
-          .select('id, event_id, ticket_type_id, table_code, table_kind, tier_name, guest_capacity, min_spend, deposit, bottles, enabled, reservation_status, created_at, updated_at')
+          .select('id, event_id, ticket_type_id, table_code, table_kind, tier_name, guest_capacity, min_spend, deposit, bottles, enabled, held, balance_paid_at, reservation_status, created_at, updated_at')
           .eq('event_id', id)
           .order('table_code')
       : Promise.resolve({ data: [] }),
@@ -423,7 +423,7 @@ export default async function EventDetailPage({
             </section>}
             <EventDetailTabs payments={formattedPayments} attendees={formattedAttendees} fixedTab="transactions" />
           </div>,
-          tables: !isApproved ? <p className="create-card p-6 text-sm text-gray-500">Table setup unlocks once your account is approved.</p> : event.floor_plan_venue ? <TablePackageManager eventId={id} venue={event.floor_plan_venue} initialPackages={(tablePackages ?? []) as TablePackage[]} initialLive={event.aria_tables_live} initialDepositCountsTowardMinSpend={event.table_deposit_counts_toward_min_spend} /> : null,
+          tables: !isApproved ? <p className="create-card p-6 text-sm text-gray-500">Table setup unlocks once your account is approved.</p> : event.floor_plan_venue ? <TablePackageManager balanceEvent={event} eventId={id} venue={event.floor_plan_venue} initialPackages={(tablePackages ?? []) as TablePackage[]} initialLive={event.aria_tables_live} initialDepositCountsTowardMinSpend={event.table_deposit_counts_toward_min_spend} /> : null,
           payout: payoutPanel,
           marketing: <div className="space-y-5">{isApproved && <div className="create-card p-5"><h2 className="create-display text-xl">Reach your audience</h2><p className="mb-4 mt-1 text-sm text-[var(--tikkitte-ink-soft)]">Message ticket holders or create campaign tools for this event.</p><MessageAttendeesButton eventId={id} lastAlertSentAt={event.last_alert_sent_at} attendeeCount={paidAttendees.length} /></div>}<PromoCodeManager eventId={id} tickets={ordinaryTickets} /><TrackingLinkManager salesByLink={linkSales?.byLink ?? null} eventId={id} eventSlug={event.slug ?? event.id} initialTrackingLinks={(trackingLinks ?? []) as TrackingLink[]} />{isApproved && <CompTicketManager eventId={id} tickets={ordinaryTickets} initialCompTickets={(compTickets ?? []) as ComplimentaryTicket[]} />}</div>,
           attendees: <EventDetailTabs payments={formattedPayments} attendees={formattedAttendees} fixedTab="attendees" />,

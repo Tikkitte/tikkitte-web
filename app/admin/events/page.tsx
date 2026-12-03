@@ -12,6 +12,8 @@ type AdminEvent = {
   cancellation_requested_at: string | null
   cancelled: boolean
   listed: boolean
+  table_balance_payee?: string | null
+  table_balance_due_by: string | null
 }
 
 type OrganizerSummary = {
@@ -24,7 +26,7 @@ export default async function AdminEventsPage() {
   const supabase = await createClient()
   const { data: rawEvents } = await supabase
     .from('event')
-    .select('id, name, slug, date, organizer_id, published, cancelled, cancellation_requested_at, listed')
+    .select('id, name, slug, date, organizer_id, published, cancelled, cancellation_requested_at, listed, table_balance_due_by, table_balance_payee')
     .order('date', { ascending: false, nullsFirst: false })
     .limit(300)
 

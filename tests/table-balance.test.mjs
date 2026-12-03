@@ -1,0 +1,24 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import f from './table-balance.fixtures.json' with { type: 'json' };
+import { balanceMessage, balanceAcknowledgement, balanceDeadline, formatBalanceDate, normalizeInstagram, shortTableReference, tableSalesClosed, sameBalanceTerms, validateBalanceCheckout } from '../lib/table-balance.ts';
+test('balance helpers use the common fixtures', () => {
+  assert.equal(shortTableReference(f.reference), f.short);
+  assert.equal(shortTableReference('other-reference'), 'other-reference');
+  assert.equal(balanceMessage({ reference: f.reference, tier: 'TIGER', code: 'C7', nickname: "Kofi's 30th", terms: f.terms }), f.message);
+  assert.equal(balanceAcknowledgement(f.terms), f.ack);
+  assert.equal(formatBalanceDate(f.terms.due_by), f.date);
+  for (const [paid, expected] of f.deadlines) assert.equal(balanceDeadline(paid, f.terms), expected);
+  for (const [input, expected] of f.instagram) assert.equal(normalizeInstagram(input), expected);
+  assert.equal(tableSalesClosed({ table_balance_due_by: f.terms.due_by }, Date.parse(f.terms.due_by)), true);
+  assert.equal(tableSalesClosed({}), false);
+  assert.equal(sameBalanceTerms(f.terms, { ...f.terms, balance_cents: 1 }), false);
+});
+test('balance checkout validates the server-required fields', () => {
+  const valid = { table_nickname: "Kofi's 30th", accept_terms: true, instagram: '' };
+  assert.equal(validateBalanceCheckout(valid), null);
+  assert.equal(validateBalanceCheckout({ ...valid, table_nickname: ' ' })?.code, 'ERR_NICKNAME_REQUIRED');
+  assert.equal(validateBalanceCheckout({ ...valid, table_nickname: 'a\nname' })?.code, 'ERR_NICKNAME_REQUIRED');
+  assert.equal(validateBalanceCheckout({ ...valid, accept_terms: false })?.code, 'ERR_TERMS_REQUIRED');
+  assert.equal(validateBalanceCheckout({ ...valid, instagram: 'bad!' })?.code, 'ERR_INVALID_INSTAGRAM');
+});

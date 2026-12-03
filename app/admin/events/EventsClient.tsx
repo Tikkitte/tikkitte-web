@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
+import TableBookingsPanel from './TableBookingsPanel'
 import FeeTermsPanel from './FeeTermsPanel'
 import EventFinancials from './EventFinancials'
 import PresalePanel from './PresalePanel'
@@ -17,6 +18,8 @@ export type EventFeeAdminRow = {
   cancellation_requested_at: string | null
   cancelled: boolean
   listed: boolean
+  table_balance_payee?: string | null
+  table_balance_due_by?: string | null
   fee_percent: number | null
   organizer?: {
     id: string
@@ -101,6 +104,7 @@ export default function EventsClient({ rows }: { rows: EventFeeAdminRow[] }) {
                 </div>
                 {presaleEventId === event.id && <div id={`presale-${event.id}`}><PresalePanel eventId={event.id} /></div>}
                 {trackingEventId === event.id && <div id={`tracking-${event.id}`}><TrackingLinksPanel eventId={event.id} /></div>}
+                {expanded && event.table_balance_due_by && <TableBookingsPanel eventId={event.id} cap={event.table_balance_due_by} payee={event.table_balance_payee ?? undefined} />}
                 {expanded && <FeeTermsPanel eventId={event.id} onSaved={() => setFinancialsVersion((v) => ({ ...v, [event.id]: (v[event.id] ?? 0) + 1 }))} />}
                 {financialsEventId === event.id && (
                   <div id={`financials-${event.id}`}>

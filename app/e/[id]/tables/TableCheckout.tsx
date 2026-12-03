@@ -1,5 +1,6 @@
 'use client'
 
+import { balanceAcknowledgement, balanceDeadline, balanceMoney, formatBalanceDate, normalizeInstagram, sameBalanceTerms, validateBalanceCheckout, type BalanceTerms } from '@/lib/table-balance'
 import { useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { sanitizeName, validateEmail } from '@/lib/validation'
@@ -11,6 +12,7 @@ import { ACKNOWLEDGEMENT_REQUIRED_MESSAGE, acknowledgementMetadata, checkoutAckn
 const FUNCTIONS_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1`
 
 type Props = {
+  terms?: BalanceTerms | null
   eventId: string
   eventSlug: string
   table: TablePackage
@@ -20,7 +22,9 @@ type Props = {
   serviceFeeBps: number
 }
 
-export default function TableCheckout({ eventId, eventSlug, table, depositCountsTowardMinSpend, serviceFeeBps, onUnavailable, onLoadingChange }: Props) {
+export default function TableCheckout({ terms, eventId, eventSlug, table, depositCountsTowardMinSpend, serviceFeeBps, onUnavailable, onLoadingChange }: Props) {
+  const [nickname, setNickname] = useState('')
+  const [instagram, setInstagram] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -43,7 +47,11 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
     if (!cleanName) return setError('Please enter your name.')
     if (!validEmail) return setError('Please enter a valid email address.')
     if (!cleanPhone) return setError(phoneErrorMessage(phone, DEFAULT_PHONE_COUNTRY))
-    if (acknowledgement && !acknowledged) {
+    if (terms) {
+      const invalid = validateBalanceCheckout({ table_nickname: nickname, accept_terms: acknowledged, instagram })
+      if (invalid) return setError(invalid.message)
+    }
+    if ((acknowledgement || terms) && !acknowledged) {
       setAcknowledgementMissing(true)
       return setError(ACKNOWLEDGEMENT_REQUIRED_MESSAGE)
     }
@@ -97,7 +105,7 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
       // A newly issued quote can already differ from the floor plan the
       // buyer reviewed. Refresh and require another tap before charging it.
       const quotedPricing = pricingFromBreakdown(quote.breakdown)
-      if (!quotedPricing || quotedPricing.totalMinor !== totalMinor || quotedPricing.serviceFeeMinor !== serviceFeeMinor ||
+      if (!sameBalanceTerms(quote.table?.balance_terms, terms) || !quotedPricing || quotedPricing.totalMinor !== totalMinor || quotedPricing.serviceFeeMinor !== serviceFeeMinor ||
           quote.table?.deposit_counts_toward_min_spend !== depositCountsTowardMinSpend ||
           quote.table?.table_package_id !== table.id ||
           quote.table?.table_code !== table.table_code ||
@@ -121,6 +129,7 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
           quote_id: quote.quote_id,
           callback_url: callbackUrl,
           phone: cleanPhone,
+          ...(terms ? { table_nickname: nickname.trim(), instagram: normalizeInstagram(instagram), accept_terms: acknowledged } : {}),
           expected_total: totalMinor / 100,
         }),
       })
@@ -159,7 +168,11 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
         <label className="text-xs font-semibold">Full name <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" autoComplete="name" /></label>
         <label className="text-xs font-semibold">Email address <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email address" type="email" autoComplete="email" /></label>
         <label className="text-xs font-semibold">Phone number <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone number (or +country code)" type="tel" autoComplete="tel" maxLength={32} /></label>
-        {acknowledgement && (
+        {terms && <>
+          <label className="text-xs font-semibold">Instagram<input className={`${inputClass} mt-1`} value={instagram} onChange={e => setInstagram(e.target.value)} placeholder="@yourhandle" maxLength={200} /><span className="mt-1 block font-normal">Highly recommended so {terms.payee} can match your DMs to your booking.</span></label>
+          <label className="text-xs font-semibold">Table nickname <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={nickname} onChange={e => setNickname(e.target.value)} placeholder="e.g. Kofi's 30th" maxLength={40} /></label>
+        </>}
+        {(acknowledgement || terms) && (
           <label
             className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
               acknowledgementMissing && !acknowledged
@@ -169,6 +182,7 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
           >
             <input
               type="checkbox"
+              required={!!terms}
               checked={acknowledged}
               onChange={(event) => {
                 setAcknowledged(event.target.checked)
@@ -180,18 +194,19 @@ export default function TableCheckout({ eventId, eventSlug, table, depositCounts
               className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#1596B7]"
             />
             <span className="text-sm leading-relaxed text-[rgba(23,17,14,0.7)]">
-              {acknowledgement.terms}{' '}
-              <span className="font-semibold text-[#17110E]">{acknowledgement.emphasis}</span>
+              {terms && <span className="text-red-600">* </span>}{terms ? balanceAcknowledgement(terms) : acknowledgement?.terms}{' '}
+              <span className="font-semibold text-[#17110E]">{acknowledgement?.emphasis}</span>
             </span>
           </label>
         )}
       </fieldset>
       {error && <p role="alert" className="mt-3 text-sm text-[#c9503d]">{error}</p>}
       <dl className="mt-4 space-y-2 text-sm">
-        <div className="flex justify-between"><dt>Deposit</dt><dd>{formatMinor(depositMinor)}</dd></div>
-        <div className="flex justify-between"><dt>Service fee</dt><dd>{formatMinor(serviceFeeMinor)}</dd></div>
-        <div className="flex justify-between font-semibold"><dt>Total due now</dt><dd>{formatMinor(totalMinor)}</dd></div>
+        <div className="flex justify-between"><dt>{terms ? `Deposit (${Math.round(table.deposit / table.min_spend * 100)}%)` : 'Deposit'}</dt><dd>{formatMinor(depositMinor)}</dd></div>
+        <div className="flex justify-between"><dt>{terms ? 'Processing fee' : 'Service fee'}</dt><dd>{formatMinor(serviceFeeMinor)}</dd></div>
+        <div className="flex justify-between font-semibold"><dt>{terms ? 'Total today' : 'Total due now'}</dt><dd>{formatMinor(totalMinor)}</dd></div>
       </dl>
+      {terms && <p className="mt-3 text-sm">Balance to {terms.payee}: {balanceMoney(terms.balance_cents)}, due by about {formatBalanceDate(balanceDeadline(Date.now(), terms))}.<br />No cash on the day.</p>}
       <button type="button" onClick={checkout} disabled={loading} className="mt-4 w-full rounded-full bg-[#1596B7] px-5 py-3.5 text-sm font-bold text-[#FDFCFA] transition-opacity hover:opacity-90 disabled:opacity-50">
         {loading ? 'Starting secure payment…' : `Pay ${formatMinor(totalMinor)}`}
       </button>

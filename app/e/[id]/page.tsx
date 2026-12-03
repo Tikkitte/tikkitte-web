@@ -1,3 +1,4 @@
+import { tableSalesClosed } from '@/lib/table-balance'
 import { normalizeTrackingRef } from '@/lib/tracking-ref'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -39,6 +40,7 @@ type EventCore = Pick<
   | 'venue'
   | 'maps_link'
   | 'floor_plan_venue'
+  | 'table_balance_due_by'
   | 'description'
   | 'image'
   | 'preview_images'
@@ -49,7 +51,7 @@ type EventCore = Pick<
 >
 
 const EVENT_CORE_COLUMNS =
-  'id, name, slug, date, time, end_date, end_time, venue, maps_link, floor_plan_venue, description, image, preview_images, preview_videos, organizer_id, listed, presale_max_per_email'
+  'id, name, slug, date, time, end_date, end_time, venue, maps_link, floor_plan_venue, table_balance_due_by, description, image, preview_images, preview_videos, organizer_id, listed, presale_max_per_email'
 
 function formatEventDateRange(event: Pick<EventCore, 'date' | 'time' | 'end_date' | 'end_time'>) {
   const start = [formatDateShort(event.date), formatTime(event.time)].filter(Boolean).join(' · ')
@@ -362,7 +364,7 @@ export default async function PublicEventPage({ params, searchParams }: Props) {
           {/* Ticket checkout */}
           <div className="rounded-[24px] border border-[#E4DFD1] bg-white p-5 shadow-[0_24px_70px_rgba(25,25,23,0.08)]">
             {cancellationRequested ? <p className="text-sm text-[#5F5D54]">Ticket sales for this event are paused.</p> : <>
-            {hasTableReservations && !eventHasEnded(event.date, event.end_date) && (
+            {hasTableReservations && !tableSalesClosed(event) && !eventHasEnded(event.date, event.end_date) && (
               <div className="mb-5 border-b border-[#E7E2D4] pb-5">
                 <Link
                   href={`/e/${event.slug ?? event.id}/tables`}

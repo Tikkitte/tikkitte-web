@@ -15,6 +15,7 @@ export type TableGeometry = Pick<TablePackage, 'table_code' | 'table_kind'> & {
   y: number
   width: number
   height: number
+  outline?: 'l'
 }
 
 export type FloorPlanVenue = {
