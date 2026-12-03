@@ -27,3 +27,23 @@ test('balance checkout validates the server-required fields', () => {
   assert.equal(validateBalanceCheckout({ ...valid, accept_terms: false })?.code, 'ERR_TERMS_REQUIRED');
   assert.equal(validateBalanceCheckout({ ...valid, instagram: 'bad!' })?.code, 'ERR_INVALID_INSTAGRAM');
 });
+
+test('balance dates normalize the narrow spaces used by edge ICU versions', () => {
+  const prototype = Intl.DateTimeFormat.prototype;
+  const original = Object.getOwnPropertyDescriptor(prototype, 'format');
+  if (!original?.get) throw new Error('Expected Intl format accessor');
+  const getFormat = original.get;
+  Object.defineProperty(prototype, 'format', {
+    configurable: true,
+    get() {
+      const format = getFormat.call(this);
+      return (value) => format(value).replace(/ (AM|PM)$/, '\u202f$1');
+    },
+  });
+  try {
+    assert.equal(formatBalanceDate(f.terms.due_by), f.date);
+    assert.equal(balanceAcknowledgement(f.terms), f.ack);
+  } finally {
+    Object.defineProperty(prototype, 'format', original);
+  }
+});

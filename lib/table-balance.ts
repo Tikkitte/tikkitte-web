@@ -52,7 +52,8 @@ export function formatBalanceDate(value: string): string {
   const date = new Date(value);
   const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(date);
   const time = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit', hour12: true }).format(date);
-  return `${day}, ${time} GMT`;
+  // ICU versions differ on the space before AM/PM. Keep dispute evidence identical across runtimes.
+  return `${day}, ${time} GMT`.replace(/[\u00a0\u202f]/g, ' ');
 }
 export function balanceMoney(cents: number): string {
   return `GHS ${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
