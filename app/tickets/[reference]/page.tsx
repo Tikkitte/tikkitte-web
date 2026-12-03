@@ -210,8 +210,7 @@ export default async function TicketPage({ params }: Props) {
                       <p>Guests: {tableDetails.guestCapacity}</p>
                       <p>Deposit paid: {balanceMoney(Math.round(tableDetails.deposit * 100))}</p>
                       <p>Processing fee paid: {balanceMoney(Number(payment.service_fee_cents ?? 0))}</p>
-                      <p>Collect all {tableDetails.guestCapacity} wristbands at the entrance with this QR. You&apos;re responsible for handing them to your guests.</p>
-                      {reservation.state === 'balance_due' ? <><p>Balance to {terms.payee}: {balanceMoney(reservation.balance_cents)}, due by {formatBalanceDate(reservation.deadline)}.</p><p>No cash on the day.</p><p>The QR only works at the door once {terms.payee} confirms the balance.</p></> : <p className="font-semibold">{reservation.state === 'redeemed' ? 'Checked in' : 'Balance received'}</p>}
+                      {reservation.state === 'balance_due' ? <><p>Balance to {terms.payee}: {balanceMoney(reservation.balance_cents)}, due by {formatBalanceDate(reservation.deadline)}.</p><p>No cash on the day.</p><p>The QR only works at the door once {terms.payee} confirms the balance.</p></> : <p className="font-semibold">Balance received</p>}
                     </>}
                   </div>
                 )}
@@ -226,7 +225,7 @@ export default async function TicketPage({ params }: Props) {
                 )}
               </div>
               <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700">
-                {reservation?.state === 'released' ? 'Released' : reservation?.state === 'redeemed' ? 'Checked in' : 'Confirmed'}
+                {reservation?.state === 'released' ? 'Released' : 'Confirmed'}
               </span>
             </div>
 
