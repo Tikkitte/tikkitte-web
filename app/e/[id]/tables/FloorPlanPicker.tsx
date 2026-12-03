@@ -4,17 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { formatGhs } from '@/lib/aria-tables'
-import { getFloorPlanVenue, type FloorPlanVenueKey } from '@/lib/floor-plan-venues'
+import { type FloorPlanVenueKey } from '@/lib/floor-plan-venues'
 import FloorPlanSvg, { UNAVAILABLE_TABLE_FILL, type TableStyle } from '@/components/floor-plans/FloorPlanSvg'
 import type { TablePackage } from '@/lib/types'
 import TableCheckout from './TableCheckout'
-import { balanceTerms, type BalanceEvent } from '@/lib/table-balance'
+import { balanceMoney, balanceTerms, type BalanceEvent } from '@/lib/table-balance'
 import { serviceFeeBpsFromPercent } from '@/lib/checkout-pricing'
 
-// "Gallery" palette — warm paper background, ink hairlines, teal accent —
-// matching tikkitte-web/design/GuestPageGallery.tsx so the guest booking
-// flow reads as part of the main site rather than a separate dark theme.
-const ACCENT = '#1596B7'
+import { Card, CardBody, Eyebrow, SectionHeading } from 'tikkitte-ui'
+import styles from './booking.module.css'
 
 type Props = {
   balanceEvent?: BalanceEvent
@@ -38,7 +36,6 @@ function normalizePackages(packages: TablePackage[]) {
 }
 
 export default function FloorPlanPicker({ balanceEvent: initialBalanceEvent = {}, venue: venueKey, eventId, eventSlug, eventName, initialPackages, initialDepositCountsTowardMinSpend, initialServiceFeeBps }: Props) {
-  const venue = getFloorPlanVenue(venueKey)
   const [balanceEvent, setBalanceEvent] = useState(initialBalanceEvent)
   const [packages, setPackages] = useState(() => normalizePackages(initialPackages))
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -96,89 +93,81 @@ export default function FloorPlanPicker({ balanceEvent: initialBalanceEvent = {}
     updateSelection(table.id)
   }
 
+  const money = (amount: number) => balanceEvent.table_balance_due_by ? balanceMoney(Math.round(amount * 100)) : formatGhs(amount)
+
   return (
-    <div className="min-h-screen bg-[#F6F4EF] px-3 py-6 text-[#17110E] sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-5xl">
-        <Link
-          href={`/e/${eventSlug}`}
-          className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-[rgba(23,17,14,0.62)] hover:text-[#17110E]"
-        >
-          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-[rgba(23,17,14,0.14)] bg-[#FDFCFA] shadow-sm transition-colors hover:bg-white">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
-          </span>
+    <div className={styles.page}>
+      <div className={styles.container}>
+        <Link href={`/e/${eventSlug}`} className={styles.back}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
           Back to event
         </Link>
-        <div className="mb-6 text-center">
-          <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#1596B7]">{venue ? `${venue.name} table reservations` : 'Table reservations'}</p>
-          <h1 className={`mt-2 font-anton ${balanceEvent.table_balance_due_by ? 'text-xl' : 'text-3xl'} uppercase text-[#17110E] sm:text-5xl`}>{eventName}</h1>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-[rgba(23,17,14,0.62)]">Choose an available table, review its package, and pay the deposit securely through Paystack.</p>
-        </div>
-
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="overflow-hidden rounded-3xl border border-[rgba(23,17,14,0.14)] bg-[#FDFCFA] p-2 shadow-sm sm:p-4">
+        <SectionHeading className={styles.heading} title={eventName} description="Choose an available table, review its package, and pay the deposit." />
+        <div className={styles.grid}>
+          <Card><CardBody className={styles.mapBody}>
             <FloorPlanSvg
-              labelSize={balanceEvent.table_balance_due_by ? 23 : undefined}
-                  disabledLabel={balanceEvent.table_balance_due_by ? 'Not for sale' : undefined}
               venue={venueKey}
               packages={packages}
               selectedCode={selected?.table_code ?? null}
               onSelect={(code) => selectTable(packageByCode.get(code))}
               isSelectable={(table) => !checkoutLoading && !!table?.enabled && table.reservation_status === 'available'}
-              theme="light"
-              accentColor={ACCENT}
+              theme="buyer"
+              accentColor="var(--tikkitte-blue)"
               getTableStyle={(table, isSelected): TableStyle => {
                 const available = !!table?.enabled && table.reservation_status === 'available'
                 return {
-                  fill: isSelected ? ACCENT : available ? 'rgba(23,17,14,0.02)' : UNAVAILABLE_TABLE_FILL,
+                  fill: isSelected ? 'var(--tikkitte-blue)' : available ? 'var(--tikkitte-white)' : UNAVAILABLE_TABLE_FILL,
                   fillOpacity: 1,
-                  stroke: isSelected || available ? ACCENT : 'rgba(23,17,14,0.4)',
-                  strokeOpacity: isSelected ? 1 : available ? 0.55 : 0.3,
+                  stroke: isSelected ? 'var(--tikkitte-blue)' : available ? 'var(--tikkitte-blue-tint)' : 'var(--tikkitte-cream-border)',
+                  strokeOpacity: 1,
                 }
               }}
             />
-
-            <div className="flex flex-wrap items-center justify-center gap-4 border-t border-[rgba(23,17,14,0.12)] px-3 py-4 text-xs text-[rgba(23,17,14,0.55)]">
-              <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm border border-[#1596B7]" />Available</span>
-              <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-[#1596B7]" />Selected</span>
-              <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm border border-[rgba(23,17,14,0.2)] bg-[rgba(23,17,14,0.04)]" />{balanceEvent.table_balance_due_by ? 'Not for sale / reserved' : 'Unavailable'}</span>
+            <div className={styles.legend}>
+              <span><i className={styles.swatch} />Available</span>
+              <span><i className={`${styles.swatch} ${styles.selected}`} />Selected</span>
+              <span><i className={`${styles.swatch} ${styles.reserved}`} />Reserved</span>
             </div>
-          </div>
-
-          <aside className="rounded-3xl border border-[rgba(23,17,14,0.14)] bg-[#FDFCFA] p-5 lg:sticky lg:top-24">
-            {selectionNotice && <p role="alert" className="mb-4 text-sm text-[#c9503d]">{selectionNotice}</p>}
+          </CardBody></Card>
+          <Card><CardBody className={styles.panelBody}>
+            {selectionNotice && <p role="alert" className="mb-4 text-sm text-red-600">{selectionNotice}</p>}
+            {refreshError && <p role="alert" className="mb-4 text-xs text-amber-700">Live availability could not refresh. Please try again shortly.</p>}
             {selected ? (
-              <>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1596B7]">Table {selected.table_code}</p>
-                    <h2 className="mt-1 text-3xl font-bold text-[#17110E]">{selected.tier_name}</h2>
-                  </div>
-                  <button type="button" disabled={checkoutLoading} onClick={() => updateSelection(null)} className="text-sm text-[rgba(23,17,14,0.45)] hover:text-[#17110E] disabled:opacity-40" aria-label="Clear table selection">×</button>
-                </div>
-                <div className="mt-5 space-y-3 text-sm">
-                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">Admission</span><span className="font-semibold text-[#17110E]">One QR admits {selected.guest_capacity}</span></div>
-                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">{balanceEvent.table_balance_due_by ? 'Full table price' : 'Minimum spend'}</span><span className="font-semibold text-[#17110E]">{formatGhs(selected.min_spend)}</span></div>
-                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">{balanceEvent.table_balance_due_by ? `Deposit today (${Math.round(selected.deposit / selected.min_spend * 100)}%)` : 'Deposit due now'}</span><span className="font-semibold text-[#1596B7]">{formatGhs(selected.deposit)}</span></div>
-                  <div className="flex justify-between gap-3"><span className="text-[rgba(23,17,14,0.48)]">{balanceEvent.table_balance_due_by ? `Balance to ${balanceEvent.table_balance_payee}` : 'Minimum due at venue'}</span><span className="font-semibold text-[#17110E]">{formatGhs(balanceEvent.table_balance_due_by || depositCounts ? Math.max(0, selected.min_spend - selected.deposit) : selected.min_spend)}</span></div>
-                  <p className="text-xs text-[rgba(23,17,14,0.55)]">{balanceEvent.table_balance_due_by ? 'No cash on the day.' : depositCounts ? 'Your deposit counts toward the minimum spend.' : 'Your deposit is separate from the minimum spend.'}</p>
-                </div>
-                {selected.bottles.length > 0 && (
-                  <div className="mt-5 rounded-2xl border border-[rgba(23,17,14,0.14)] bg-[rgba(23,17,14,0.03)] p-4">
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[rgba(23,17,14,0.45)]">{balanceEvent.table_balance_due_by ? 'Package includes' : 'Bottle package'}</p>
-                    <ul className="mt-2 space-y-1 text-sm text-[rgba(23,17,14,0.75)]">{selected.bottles.map((bottle, index) => <li key={`${bottle}-${index}`}>• {bottle}</li>)}</ul>
-                  </div>
-                )}
-                <TableCheckout terms={balanceTerms(balanceEvent, selected)} key={selected.id} eventId={eventId} eventSlug={eventSlug} table={selected} depositCountsTowardMinSpend={depositCounts} serviceFeeBps={serviceFeeBps} onUnavailable={refresh} onLoadingChange={setCheckoutLoading} />
-              </>
+              <TableCheckout terms={balanceTerms(balanceEvent, selected)} key={selected.id} eventId={eventId} eventSlug={eventSlug} table={selected} depositCountsTowardMinSpend={depositCounts} serviceFeeBps={serviceFeeBps} onUnavailable={refresh} onLoadingChange={setCheckoutLoading}
+                packageDetails={
+                  <section className={styles.package} aria-label="Table package">
+                    <div className={styles.packageHeader}>
+                      <div><Eyebrow>Table {selected.table_code}</Eyebrow><h2 className={styles.tier}>{selected.tier_name}</h2></div>
+                      <button type="button" disabled={checkoutLoading} onClick={() => updateSelection(null)} className={styles.close} aria-label="Clear table selection">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                      </button>
+                    </div>
+                    <div>
+                      <dl className={styles.rows}>
+                        <div><dt>Admission</dt><dd>One QR admits {selected.guest_capacity}</dd></div>
+                        <div><dt>{balanceEvent.table_balance_due_by ? 'Full table price' : 'Minimum spend'}</dt><dd>{money(selected.min_spend)}</dd></div>
+                        <div><dt>{balanceEvent.table_balance_due_by ? `Deposit today (${Math.round(selected.deposit / selected.min_spend * 100)}%)` : 'Deposit due now'}</dt><dd className={styles.blue}>{money(selected.deposit)}</dd></div>
+                        <div><dt>{balanceEvent.table_balance_due_by ? `Balance to ${balanceEvent.table_balance_payee}` : 'Minimum due at venue'}</dt><dd>{money(balanceEvent.table_balance_due_by || depositCounts ? Math.max(0, selected.min_spend - selected.deposit) : selected.min_spend)}</dd></div>
+                      </dl>
+                      <p className={styles.note}>{balanceEvent.table_balance_due_by ? 'No cash on the day.' : depositCounts ? 'Your deposit counts toward the minimum spend.' : 'Your deposit is separate from the minimum spend.'}</p>
+                    </div>
+                    {selected.bottles.length > 0 && <div className={styles.includes}>
+                      <h3>{balanceEvent.table_balance_due_by ? 'Package includes' : 'Bottle package'}</h3>
+                      <ul>{selected.bottles.map((bottle, index) => {
+                        const quantity = bottle.match(/^(\d+)\s*(?:[×x]\s*)?(.+)$/)
+                        return <li key={`${bottle}-${index}`}><span className={styles.quantity}>{quantity ? `${quantity[1]}×` : ''}</span><span>{quantity ? quantity[2] : bottle}</span></li>
+                      })}</ul>
+                    </div>}
+                  </section>
+                }
+              />
             ) : (
-              <div className="py-12 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#1596B7]/30 text-[#1596B7]">⌁</div>
-                <h2 className="mt-4 text-lg font-semibold text-[#17110E]">Choose a table</h2>
-                <p className="mt-2 text-sm leading-6 text-[rgba(23,17,14,0.48)]">Tap any available table on the floor plan to see its package and deposit.</p>
-                {refreshError && <p className="mt-4 text-xs text-amber-700">Live availability could not refresh. Please try again shortly.</p>}
+              <div className={styles.empty}>
+                <h2>Choose a table</h2>
+                <p>Tap any available table on the floor plan to see its package and deposit.</p>
               </div>
             )}
-          </aside>
+          </CardBody></Card>
         </div>
       </div>
     </div>

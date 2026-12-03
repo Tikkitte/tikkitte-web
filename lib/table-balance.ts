@@ -57,8 +57,16 @@ export function formatBalanceDate(value: string): string {
 export function balanceMoney(cents: number): string {
   return `GHS ${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 }
+export function balanceTermsList(terms: BalanceTerms): string[] {
+  return [
+    `Pay the ${balanceMoney(terms.balance_cents)} balance directly to ${terms.payee} within ${terms.window_hours} hours of this payment, and no later than ${formatBalanceDate(terms.due_by)}.`,
+    'No cash is accepted on the day.',
+    `If I miss the deadline, ${terms.payee} may release my table and keep my deposit.`,
+    'All purchases are final and non-refundable. I waive any right to dispute this charge on the basis of refund eligibility.',
+  ];
+}
 export function balanceAcknowledgement(terms: BalanceTerms): string {
-  return `I agree to pay the ${balanceMoney(terms.balance_cents)} balance directly to ${terms.payee} within ${terms.window_hours} hours of this payment, and no later than ${formatBalanceDate(terms.due_by)}. No cash is accepted on the day. If I miss the deadline, ${terms.payee} may release my table and keep my deposit. All purchases are final and non-refundable, and I waive any right to dispute this charge on the basis of refund eligibility.`;
+  return `I agree to these terms: ${balanceTermsList(terms).join(' ')}`;
 }
 export function balanceMessage(input: { reference: string; tier: string; code: string; nickname: string; terms: BalanceTerms }): string {
   return `Hi ${input.terms.payee}, I'd like to pay the balance for my table.\nBooking: ${shortTableReference(input.reference)}\nPackage: ${input.tier} (table ${input.code})\nTable nickname: ${input.nickname}\nBalance: ${balanceMoney(input.terms.balance_cents)}`;

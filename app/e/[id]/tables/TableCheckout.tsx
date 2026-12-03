@@ -1,7 +1,7 @@
 'use client'
 
-import { balanceAcknowledgement, balanceDeadline, balanceMoney, formatBalanceDate, normalizeInstagram, sameBalanceTerms, validateBalanceCheckout, type BalanceTerms } from '@/lib/table-balance'
-import { useRef, useState } from 'react'
+import { balanceTermsList, balanceDeadline, balanceMoney, formatBalanceDate, normalizeInstagram, sameBalanceTerms, validateBalanceCheckout, type BalanceTerms } from '@/lib/table-balance'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { sanitizeName, validateEmail } from '@/lib/validation'
 import { normalizePhoneNumber, phoneErrorMessage, DEFAULT_PHONE_COUNTRY } from '@/lib/phone'
@@ -9,9 +9,13 @@ import type { TablePackage } from '@/lib/types'
 import { computeServiceFeeMinor, formatMinor, pricingFromBreakdown } from '@/lib/checkout-pricing'
 import { ACKNOWLEDGEMENT_REQUIRED_MESSAGE, acknowledgementMetadata, checkoutAcknowledgement } from '@/lib/checkout-acknowledgement'
 
+import { Button } from 'tikkitte-ui'
+import styles from './booking.module.css'
+
 const FUNCTIONS_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1`
 
 type Props = {
+  packageDetails: ReactNode
   terms?: BalanceTerms | null
   eventId: string
   eventSlug: string
@@ -22,7 +26,8 @@ type Props = {
   serviceFeeBps: number
 }
 
-export default function TableCheckout({ terms, eventId, eventSlug, table, depositCountsTowardMinSpend, serviceFeeBps, onUnavailable, onLoadingChange }: Props) {
+export default function TableCheckout({ packageDetails, terms, eventId, eventSlug, table, depositCountsTowardMinSpend, serviceFeeBps, onUnavailable, onLoadingChange }: Props) {
+  const id = useId()
   const [nickname, setNickname] = useState('')
   const [instagram, setInstagram] = useState('')
   const [name, setName] = useState('')
@@ -161,57 +166,71 @@ export default function TableCheckout({ terms, eventId, eventSlug, table, deposi
     }
   }
 
-  const inputClass = 'w-full rounded-xl border border-[rgba(23,17,14,0.14)] bg-[#F6F4EF] px-4 py-3 text-sm text-[#17110E] outline-none placeholder:text-[rgba(23,17,14,0.35)] focus:border-[#1596B7]'
-
   return (
-    <div className="mt-5 border-t border-[rgba(23,17,14,0.12)] pt-5">
-      <h3 className="text-sm font-semibold text-[#17110E]">Your details</h3>
-      <fieldset disabled={loading} className="mt-3 grid gap-3">
-        <label className="text-xs font-semibold">Full name <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" autoComplete="name" /></label>
-        <label className="text-xs font-semibold">Email address <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email address" type="email" autoComplete="email" /></label>
-        <label className="text-xs font-semibold">Phone number <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone number (or +country code)" type="tel" autoComplete="tel" maxLength={32} /></label>
-        {terms && <>
-          <label className="text-xs font-semibold">Instagram<input className={`${inputClass} mt-1`} value={instagram} onChange={e => setInstagram(e.target.value)} placeholder="@yourhandle" maxLength={200} /><span className="mt-1 block font-normal">Highly recommended so {terms.payee} can match your DMs to your booking.</span></label>
-          <label className="text-xs font-semibold">Table nickname <span className="text-red-600">*</span><input required className={`${inputClass} mt-1`} value={nickname} onChange={e => setNickname(e.target.value)} placeholder="e.g. Kofi's 30th" maxLength={40} /></label>
-        </>}
-        {(acknowledgement || terms) && (
-          <label
-            className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
-              acknowledgementMissing && !acknowledged
-                ? 'border-[#c9503d] bg-[#c9503d]/5'
-                : 'border-[rgba(23,17,14,0.14)] bg-[#F6F4EF]'
-            }`}
-          >
-            <input
-              type="checkbox"
-              required={!!terms}
-              checked={acknowledged}
-              onChange={(event) => {
-                setAcknowledged(event.target.checked)
-                if (event.target.checked && acknowledgementMissing) {
-                  setAcknowledgementMissing(false)
-                  setError(null)
-                }
-              }}
-              className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#1596B7]"
-            />
-            <span className="text-sm leading-relaxed text-[rgba(23,17,14,0.7)]">
-              {terms && <span className="text-red-600">* </span>}{terms ? balanceAcknowledgement(terms) : acknowledgement?.terms}{' '}
-              <span className="font-semibold text-[#17110E]">{acknowledgement?.emphasis}</span>
-            </span>
-          </label>
-        )}
-      </fieldset>
-      {error && <p role="alert" className="mt-3 text-sm text-[#c9503d]">{error}</p>}
-      <dl className="mt-4 space-y-2 text-sm">
-        <div className="flex justify-between"><dt>{terms ? `Deposit (${Math.round(table.deposit / table.min_spend * 100)}%)` : 'Deposit'}</dt><dd>{checkoutAmount(depositMinor)}</dd></div>
-        <div className="flex justify-between"><dt>{terms ? 'Processing fee' : 'Service fee'}</dt><dd>{checkoutAmount(serviceFeeMinor)}</dd></div>
-        <div className="flex justify-between font-semibold"><dt>{terms ? 'Total today' : 'Total due now'}</dt><dd>{checkoutAmount(totalMinor)}</dd></div>
-      </dl>
-      {terms && <p className="mt-3 text-sm">Balance to {terms.payee}: {balanceMoney(terms.balance_cents)}, due by about {formatBalanceDate(balanceDeadline(Date.now(), terms))}.<br />No cash on the day.</p>}
-      <button type="button" onClick={checkout} disabled={loading} className="mt-4 w-full rounded-full bg-[#1596B7] px-5 py-3.5 text-sm font-bold text-[#FDFCFA] transition-opacity hover:opacity-90 disabled:opacity-50">
-        {loading ? 'Starting secure payment…' : `Pay ${checkoutAmount(totalMinor)}`}
-      </button>
+    <div className={styles.panel}>
+      {packageDetails}
+      <section className={styles.details} aria-labelledby={`${id}-details`}>
+        <h3 id={`${id}-details`}>Your details</h3>
+        <fieldset disabled={loading} className={styles.fields}>
+          <div className={styles.field}>
+            <label htmlFor={`${id}-name`}>Full name <span className="text-red-600" aria-hidden="true">*</span></label>
+            <input id={`${id}-name`} required className={styles.input} value={name} onChange={event => setName(event.target.value)} placeholder="Full name" autoComplete="name" />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor={`${id}-email`}>Email address <span className="text-red-600" aria-hidden="true">*</span></label>
+            <input id={`${id}-email`} required className={styles.input} value={email} onChange={event => setEmail(event.target.value)} placeholder="Email address" type="email" autoComplete="email" />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor={`${id}-phone`}>Phone number <span className="text-red-600" aria-hidden="true">*</span></label>
+            <input id={`${id}-phone`} required className={styles.input} value={phone} onChange={event => setPhone(event.target.value)} placeholder="Phone number (or +country code)" type="tel" autoComplete="tel" maxLength={32} />
+          </div>
+          {terms && <>
+            <div className={styles.field}>
+              <div className={styles.instagramLabel}><label htmlFor={`${id}-instagram`}>Instagram</label><span id={`${id}-instagram-hint`} className={styles.pill}>Highly recommended</span></div>
+              <input id={`${id}-instagram`} aria-describedby={`${id}-instagram-hint`} className={styles.input} value={instagram} onChange={event => setInstagram(event.target.value)} placeholder="@yourhandle" maxLength={200} />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor={`${id}-nickname`}>Table nickname <span className="text-red-600" aria-hidden="true">*</span></label>
+              <input id={`${id}-nickname`} required className={styles.input} value={nickname} onChange={event => setNickname(event.target.value)} placeholder="e.g. Kofi’s 30th" maxLength={40} />
+            </div>
+          </>}
+        </fieldset>
+      </section>
+      <div className={styles.checkout}>
+        {(acknowledgement || terms) ? (
+          <div className={`${styles.agreement} ${acknowledgementMissing && !acknowledged ? styles.agreementMissing : ''}`}>
+            <label htmlFor={`${id}-agree`} className={styles.checkTarget}>
+              <input id={`${id}-agree`} type="checkbox" required checked={acknowledged} disabled={loading}
+                aria-describedby={`${id}-terms`} aria-invalid={acknowledgementMissing && !acknowledged || undefined}
+                onChange={event => {
+                  setAcknowledged(event.target.checked)
+                  if (event.target.checked && acknowledgementMissing) { setAcknowledgementMissing(false); setError(null) }
+                }} aria-label={terms ? undefined : 'Agree before paying'} className={styles.checkbox} />
+            </label>
+            <div>
+              {terms ? <>
+                <label htmlFor={`${id}-agree`} className={styles.agreementLabel}><span className="text-red-600" aria-hidden="true">* </span> I agree to these terms</label>
+                <ul id={`${id}-terms`} className={styles.bullets}>
+                  {balanceTermsList(terms).map(term => <li key={term}>{term}</li>)}
+                  {acknowledgement && <li className={styles.emphasis}>{acknowledgement.emphasis}</li>}
+                </ul>
+              </> : <label htmlFor={`${id}-agree`} id={`${id}-terms`} className="text-sm leading-relaxed text-[var(--tikkitte-ink-soft)]">{acknowledgement?.terms} <strong className={styles.emphasis}>{acknowledgement?.emphasis}</strong></label>}
+            </div>
+          </div>
+        ) : <div />}
+        <div className={styles.totals}>
+          <dl>
+            <div><dt>{terms ? `Deposit (${Math.round(table.deposit / table.min_spend * 100)}%)` : 'Deposit'}</dt><dd>{checkoutAmount(depositMinor)}</dd></div>
+            <div><dt>{terms ? 'Processing fee' : 'Service fee'}</dt><dd>{checkoutAmount(serviceFeeMinor)}</dd></div>
+            <div className={styles.total}><dt>{terms ? 'Total today' : 'Total due now'}</dt><dd>{checkoutAmount(totalMinor)}</dd></div>
+          </dl>
+          {terms && <p className={styles.due}>Balance to {terms.payee} due by about {formatBalanceDate(balanceDeadline(Date.now(), terms))}.</p>}
+          <Button type="button" variant="primary" size="lg" onClick={checkout} disabled={loading} className={styles.pay}>
+            {loading ? 'Starting secure payment…' : `Pay ${checkoutAmount(totalMinor)}`}
+          </Button>
+        </div>
+        {error && <p role="alert" className={styles.error}>{error}</p>}
+      </div>
     </div>
   )
 }

@@ -1,0 +1,5 @@
+.table { outline:none; }
+.selectable { cursor:pointer; }
+.available:hover .shape { stroke:var(--tikkitte-blue); stroke-dasharray:none; }
+.table:focus-visible .shape { outline:2px solid var(--tikkitte-blue); outline-offset:3px; }
+.shape { pointer-events:none; }

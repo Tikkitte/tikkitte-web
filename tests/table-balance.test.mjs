@@ -1,12 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import f from './table-balance.fixtures.json' with { type: 'json' };
-import { balanceMessage, balanceAcknowledgement, balanceDeadline, formatBalanceDate, normalizeInstagram, shortTableReference, tableSalesClosed, sameBalanceTerms, validateBalanceCheckout } from '../lib/table-balance.ts';
+import { balanceMessage, balanceTermsList, balanceAcknowledgement, balanceDeadline, formatBalanceDate, normalizeInstagram, shortTableReference, tableSalesClosed, sameBalanceTerms, validateBalanceCheckout } from '../lib/table-balance.ts';
 test('balance helpers use the common fixtures', () => {
   assert.equal(shortTableReference(f.reference), f.short);
   assert.equal(shortTableReference('other-reference'), 'other-reference');
   assert.equal(balanceMessage({ reference: f.reference, tier: 'TIGER', code: 'C7', nickname: "Kofi's 30th", terms: f.terms }), f.message);
+  assert.equal(JSON.stringify(balanceTermsList(f.terms)), JSON.stringify(f.list));
   assert.equal(balanceAcknowledgement(f.terms), f.ack);
+  assert.equal(balanceAcknowledgement(f.terms), 'I agree to these terms: ' + balanceTermsList(f.terms).join(' '));
+  const other = { ...f.terms, payee: 'Venue', window_hours: 24, balance_cents: 123456, due_by: '2027-01-05T12:00:00Z' };
+  assert.equal(balanceTermsList(other)[0], 'Pay the GHS 1,234.56 balance directly to Venue within 24 hours of this payment, and no later than 5 Jan 2027, 12:00 PM GMT.');
+  assert.equal(balanceTermsList(other)[2], 'If I miss the deadline, Venue may release my table and keep my deposit.');
   assert.equal(formatBalanceDate(f.terms.due_by), f.date);
   for (const [paid, expected] of f.deadlines) assert.equal(balanceDeadline(paid, f.terms), expected);
   for (const [input, expected] of f.instagram) assert.equal(normalizeInstagram(input), expected);
