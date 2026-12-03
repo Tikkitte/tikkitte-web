@@ -860,7 +860,7 @@ export default function Scanner() {
           {(result.status === 'balance_due' || result.status === 'released' || result.status === 'needs_connection') && <>
             <p className="mb-3 text-2xl font-bold text-white">{scanSummary(result).title}</p>
             <TicketDetailLines details={result} />
-            <p className="mt-3 max-w-sm text-base text-white">{result.status === 'balance_due' ? "Balance not paid. Don't admit. Ask the guest to contact LTL." : result.status === 'released' ? "Reservation released. Don't admit." : "This phone's ticket list is from before the balance deadline."}</p>
+            <p className="mt-3 max-w-sm text-base text-white">{result.status === 'balance_due' ? "Don't admit. Ask the guest to contact LTL." : result.status === 'released' ? "Reservation released. Don't admit." : "This phone's ticket list is from before the balance deadline."}</p>
             {result.status === 'balance_due' && result.offline && <p className="mt-2 text-sm text-white">This phone is offline, so the balance may have been paid since. Scan again when online.</p>}
           </>}
 

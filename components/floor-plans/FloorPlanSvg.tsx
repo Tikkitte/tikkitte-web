@@ -121,7 +121,7 @@ export default function FloorPlanSvg({
             ) : (
               <rect x={geometry.x} y={geometry.y} width={geometry.width} height={geometry.height} rx={geometry.table_kind === 'section' ? 6 : 3} fill={fill} fillOpacity={fillOpacity} stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth={isSelected ? 2.5 : 1.5} strokeDasharray={geometry.table_kind === 'section' ? '6 4' : undefined} />
             )}
-            <text x={geometry.x + geometry.width / 2} y={geometry.y + geometry.height * (geometry.outline === 'l' ? 0.82 : 0.5) + 4} textAnchor="middle" fontSize={labelSize ?? (geometry.table_code.startsWith('C') || geometry.table_code.startsWith('VL') ? 23 : geometry.width < 55 ? 10 : 12)} fontWeight="700" letterSpacing="1" fill={isSelected ? t.selectedLabel : t.label} fillOpacity={0.9}>{geometry.table_code}</text>
+            <text x={geometry.x + geometry.width / 2} y={geometry.y + geometry.height * (geometry.outline === 'l' ? 0.82 : 0.5) + 4} textAnchor="middle" fontSize={labelSize ?? (geometry.width < 55 ? 10 : 12)} fontWeight="700" letterSpacing="1" fill={isSelected ? t.selectedLabel : t.label} fillOpacity={0.9}>{geometry.table_code}</text>
           </g>
         )
       })}

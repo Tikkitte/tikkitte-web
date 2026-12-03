@@ -260,7 +260,7 @@ export default async function TicketPage({ params }: Props) {
         </div>
         {serviceFeeAmount > 0 && (
           <p className="mt-1 text-right text-xs text-[#8a887c]">
-            Includes GH₵ {serviceFeeAmount.toFixed(2)} service fee
+            {terms ? `Processing fee: ${balanceMoney(Math.round(serviceFeeAmount * 100))}` : `Includes GH₵ ${serviceFeeAmount.toFixed(2)} service fee`}
           </p>
         )}
       </div>

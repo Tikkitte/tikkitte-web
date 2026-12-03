@@ -37,6 +37,7 @@ export default function TableCheckout({ terms, eventId, eventSlug, table, deposi
   const depositMinor = Math.round(Number(table.deposit) * 100)
   const serviceFeeMinor = computeServiceFeeMinor(depositMinor, serviceFeeBps)
   const totalMinor = depositMinor + serviceFeeMinor
+  const checkoutAmount = terms ? balanceMoney : formatMinor
 
   const checkout = async () => {
     if (inFlight.current) return
@@ -48,6 +49,7 @@ export default function TableCheckout({ terms, eventId, eventSlug, table, deposi
     if (!validEmail) return setError('Please enter a valid email address.')
     if (!cleanPhone) return setError(phoneErrorMessage(phone, DEFAULT_PHONE_COUNTRY))
     if (terms) {
+      if (!acknowledged) setAcknowledgementMissing(true)
       const invalid = validateBalanceCheckout({ table_nickname: nickname, accept_terms: acknowledged, instagram })
       if (invalid) return setError(invalid.message)
     }
@@ -202,13 +204,13 @@ export default function TableCheckout({ terms, eventId, eventSlug, table, deposi
       </fieldset>
       {error && <p role="alert" className="mt-3 text-sm text-[#c9503d]">{error}</p>}
       <dl className="mt-4 space-y-2 text-sm">
-        <div className="flex justify-between"><dt>{terms ? `Deposit (${Math.round(table.deposit / table.min_spend * 100)}%)` : 'Deposit'}</dt><dd>{formatMinor(depositMinor)}</dd></div>
-        <div className="flex justify-between"><dt>{terms ? 'Processing fee' : 'Service fee'}</dt><dd>{formatMinor(serviceFeeMinor)}</dd></div>
-        <div className="flex justify-between font-semibold"><dt>{terms ? 'Total today' : 'Total due now'}</dt><dd>{formatMinor(totalMinor)}</dd></div>
+        <div className="flex justify-between"><dt>{terms ? `Deposit (${Math.round(table.deposit / table.min_spend * 100)}%)` : 'Deposit'}</dt><dd>{checkoutAmount(depositMinor)}</dd></div>
+        <div className="flex justify-between"><dt>{terms ? 'Processing fee' : 'Service fee'}</dt><dd>{checkoutAmount(serviceFeeMinor)}</dd></div>
+        <div className="flex justify-between font-semibold"><dt>{terms ? 'Total today' : 'Total due now'}</dt><dd>{checkoutAmount(totalMinor)}</dd></div>
       </dl>
       {terms && <p className="mt-3 text-sm">Balance to {terms.payee}: {balanceMoney(terms.balance_cents)}, due by about {formatBalanceDate(balanceDeadline(Date.now(), terms))}.<br />No cash on the day.</p>}
       <button type="button" onClick={checkout} disabled={loading} className="mt-4 w-full rounded-full bg-[#1596B7] px-5 py-3.5 text-sm font-bold text-[#FDFCFA] transition-opacity hover:opacity-90 disabled:opacity-50">
-        {loading ? 'Starting secure payment…' : `Pay ${formatMinor(totalMinor)}`}
+        {loading ? 'Starting secure payment…' : `Pay ${checkoutAmount(totalMinor)}`}
       </button>
     </div>
   )
