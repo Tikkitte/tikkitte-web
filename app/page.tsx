@@ -9,10 +9,11 @@ import SellItOut from "@/components/home/SellItOut";
 const title = "Tikkitte | Sell tickets to your events in Ghana";
 const description =
   "Tickets, check-in and payouts in one place. Built in Ghana for the promoters, venues and artists behind the night. List your event for free.";
+// No openGraph here: it would replace the layout's whole openGraph block,
+// preview image included. Next fills og:title and og:description from these.
 export const metadata: Metadata = {
   title,
   description,
-  openGraph: { type: "website", title, description },
 };
 export default function Home() {
   return (

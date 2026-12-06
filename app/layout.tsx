@@ -14,8 +14,12 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
   title: "Tikkitte | Find Events in Ghana",
   description: "Discover and buy tickets to events happening in Ghana. No account needed.",
+  // Default link preview. Without it iMessage and WhatsApp grab the biggest
+  // picture on the page, which on the homepage is an event poster. Not a
+  // file-based opengraph-image: that overrides the posters event pages set.
   openGraph: {
     type: 'website',
+    images: [{ url: '/images/og-default.png', width: 1200, height: 630, alt: 'Tikkitte' }],
   },
   twitter: {
     card: 'summary_large_image',
