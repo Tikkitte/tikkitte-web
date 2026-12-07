@@ -2,19 +2,21 @@ import { createClient } from '@/lib/supabase/server'
 import { fetchAllRows } from '@/lib/fetch-all-rows'
 import OrganizersClient, { type OrganizerAdminRow } from './OrganizersClient'
 import AdminPageHeader from '../AdminPageHeader'
+import { loadEventSales } from '../sales-summary'
 
-type ProfileRow = Omit<OrganizerAdminRow, 'application' | 'events'>
+type ProfileRow = Omit<OrganizerAdminRow, 'application' | 'events' | 'sales'>
 const profileFields = 'id, display_name, email, logo_url, created_at, approved, slug, platform_fee_percent, service_fee_percent, bio, instagram_url, review_status, approved_at'
 
 export default async function AdminOrganizersPage() {
   const supabase = await createClient()
-  const [pending, recent, defaultsResult] = await Promise.all([
+  const [pending, recent, defaultsResult, eventSales] = await Promise.all([
     fetchAllRows<ProfileRow>((from, to) => supabase.from('organizer_profile')
       .select(profileFields).in('review_status', ['pending', 'needs_info'])
       .order('created_at').order('id').range(from, to), row => row.id),
     supabase.from('organizer_profile').select(profileFields)
       .in('review_status', ['approved', 'declined']).order('created_at', { ascending: false }).order('id').limit(200),
     supabase.rpc('admin_get_platform_fee_defaults'),
+    loadEventSales(supabase),
   ])
   if (pending.error || recent.error) throw new Error('Unable to load organizers.')
   if (defaultsResult.error) console.error('[admin-organizers] failed to load fee defaults:', defaultsResult.error.message)
@@ -36,7 +38,22 @@ export default async function AdminOrganizersPage() {
   }))
   const applications = new Map(details.flatMap(batch => batch.applications).map(row => [row.organizer_id, row]))
   const events = details.flatMap(batch => batch.events)
-  const rows = profiles.map(row => ({ ...row, application: applications.get(row.id) ?? null, events: events.filter(event => event.organizer_id === row.id) }))
+  const salesByOrganizer = new Map<string, NonNullable<OrganizerAdminRow['sales']>>()
+  for (const event of eventSales?.values() ?? []) {
+    if (!event.organizerId) continue
+    const totals = salesByOrganizer.get(event.organizerId) ?? { publishedEvents: 0, ticketsSold: 0, revenueCents: 0 }
+    totals.publishedEvents += event.published ? 1 : 0
+    totals.ticketsSold += event.ticketsSold
+    totals.revenueCents += event.revenueCents
+    salesByOrganizer.set(event.organizerId, totals)
+  }
+  const emptySales = { publishedEvents: 0, ticketsSold: 0, revenueCents: 0 }
+  const rows = profiles.map(row => ({
+    ...row,
+    application: applications.get(row.id) ?? null,
+    events: events.filter(event => event.organizer_id === row.id),
+    sales: eventSales ? salesByOrganizer.get(row.id) ?? emptySales : null,
+  }))
   const defaults = defaultsResult.error ? null : defaultsResult.data
   const readPercent = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null
   return <div>

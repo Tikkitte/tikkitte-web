@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import AdminPageHeader from '../AdminPageHeader'
+import { loadEventSales } from '../sales-summary'
 import EventsClient, { type EventFeeAdminRow } from './EventsClient'
 
 type AdminEvent = {
@@ -36,13 +37,14 @@ export default async function AdminEventsPage() {
     .map((event) => event.organizer_id)
     .filter((id): id is string => Boolean(id))))
 
-  const [{ data: terms }, { data: organizers }] = await Promise.all([
+  const [{ data: terms }, { data: organizers }, sales] = await Promise.all([
     eventIds.length
       ? supabase.from('event_payout_terms').select('event_id, platform_fee_percent').in('event_id', eventIds)
       : Promise.resolve({ data: [] as Array<{ event_id: string; platform_fee_percent: number }> }),
     organizerIds.length
       ? supabase.from('organizer_profile').select('id, display_name, email').in('id', organizerIds)
       : Promise.resolve({ data: [] as OrganizerSummary[] }),
+    loadEventSales(supabase),
   ])
 
   const feeByEvent = new Map((terms ?? []).map((term) => [term.event_id, Number(term.platform_fee_percent)]))
@@ -51,6 +53,11 @@ export default async function AdminEventsPage() {
     ...event,
     fee_percent: feeByEvent.get(event.id) ?? null,
     organizer: event.organizer_id ? organizerById.get(event.organizer_id) : undefined,
+    sales: sales ? {
+      ticketsSold: sales.get(event.id)?.ticketsSold ?? 0,
+      revenueCents: sales.get(event.id)?.revenueCents ?? 0,
+      commissionCents: sales.get(event.id)?.commissionCents ?? 0,
+    } : null,
   }))
 
   return (

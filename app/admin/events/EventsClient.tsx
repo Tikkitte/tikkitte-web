@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import SortSelect from '../SortSelect'
+import { formatGhs } from '../sales-summary'
 import TableBookingsPanel from './TableBookingsPanel'
 import FeeTermsPanel from './FeeTermsPanel'
 import EventFinancials from './EventFinancials'
@@ -26,6 +28,34 @@ export type EventFeeAdminRow = {
     display_name: string
     email: string
   }
+  sales: { ticketsSold: number; revenueCents: number; commissionCents: number } | null
+}
+
+type EventSort = 'date_desc' | 'date_asc' | 'revenue' | 'tickets' | 'commission' | 'fee' | 'name'
+
+const EVENT_SORTS = [
+  ['date_desc', 'Event date, newest'],
+  ['date_asc', 'Event date, oldest'],
+  ['revenue', 'Revenue'],
+  ['tickets', 'Tickets sold'],
+  ['commission', 'Commission earned'],
+  ['fee', 'Commission rate'],
+  ['name', 'Name'],
+] as const satisfies readonly (readonly [EventSort, string])[]
+
+// Rows arrive newest date first, so Array.sort's stability keeps that as the
+// tie-break for every metric. Undated events stay last in both date orders.
+function sortEvents(rows: EventFeeAdminRow[], sort: EventSort) {
+  if (sort === 'date_desc') return rows
+  const byDesc = (value: (row: EventFeeAdminRow) => number) => [...rows].sort((a, b) => value(b) - value(a))
+  switch (sort) {
+    case 'date_asc': return [...rows].sort((a, b) => !a.date || !b.date ? Number(!a.date) - Number(!b.date) : a.date.localeCompare(b.date))
+    case 'revenue': return byDesc(row => row.sales?.revenueCents ?? 0)
+    case 'tickets': return byDesc(row => row.sales?.ticketsSold ?? 0)
+    case 'commission': return byDesc(row => row.sales?.commissionCents ?? 0)
+    case 'fee': return byDesc(row => row.fee_percent ?? -1)
+    case 'name': return [...rows].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+  }
 }
 
 function formatDate(value: string | null) {
@@ -48,18 +78,23 @@ export default function EventsClient({ rows }: { rows: EventFeeAdminRow[] }) {
   const [presaleEventId, setPresaleEventId] = useState<string | null>(null)
   const [trackingEventId, setTrackingEventId] = useState<string | null>(null)
   const [financialsVersion, setFinancialsVersion] = useState<Record<string, number>>({})
+  const [sort, setSort] = useState<EventSort>('date_desc')
+  const sortedRows = useMemo(() => sortEvents(rows, sort), [rows, sort])
 
   return (
     <section className="create-card overflow-hidden">
-      <div className="border-b border-[var(--tikkitte-cream-border)] px-5 py-4">
-        <p className="text-sm font-semibold">{rows.length.toLocaleString()} events</p>
-        <p className="mt-1 text-xs text-[var(--tikkitte-ink-faint)]">Review event financials and set buyer fees and commissions for future orders.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--tikkitte-cream-border)] px-5 py-4">
+        <div>
+          <p className="text-sm font-semibold">{rows.length.toLocaleString()} events</p>
+          <p className="mt-1 text-xs text-[var(--tikkitte-ink-faint)]">Review event financials and set buyer fees and commissions for future orders.</p>
+        </div>
+        <SortSelect value={sort} options={EVENT_SORTS} onChange={setSort} />
       </div>
       {rows.length === 0 ? (
         <div className="px-5 py-12 text-center text-sm text-[var(--tikkitte-ink-faint)]">No events found.</div>
       ) : (
         <div className="divide-y divide-[var(--tikkitte-cream-border)]">
-          {rows.map((event) => {
+          {sortedRows.map((event) => {
             const expanded = expandedEventId === event.id
             return (
               <article key={event.id} className="px-5 py-5">
@@ -74,6 +109,7 @@ export default function EventsClient({ rows }: { rows: EventFeeAdminRow[] }) {
                     </div>
                     <p className="mt-1 text-sm text-[var(--tikkitte-ink-soft)]">{event.organizer?.display_name ?? 'Unknown organizer'} · {formatDate(event.date)}</p>
                     <p className="mt-0.5 truncate text-xs text-[var(--tikkitte-ink-faint)]">{event.organizer?.email ?? 'No organizer email'}</p>
+                    {event.sales && <p className="mt-1 text-xs tabular-nums text-[var(--tikkitte-ink-soft)]">{event.sales.ticketsSold.toLocaleString()} sold · {formatGhs(event.sales.revenueCents)} revenue · {formatGhs(event.sales.commissionCents)} commission</p>}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Link href={`/e/${event.slug ?? event.id}`} target="_blank" rel="noreferrer" className="create-focus inline-flex min-h-11 items-center rounded-full border border-[var(--tikkitte-cream-border)] px-4 text-xs font-semibold hover:bg-[var(--tikkitte-cream)]">Public page ↗</Link>

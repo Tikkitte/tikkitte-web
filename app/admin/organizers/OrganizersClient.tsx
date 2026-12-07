@@ -6,6 +6,8 @@ import Link from 'next/link'
 import { sortOrganizers } from '@/lib/organizer-review'
 import { useRouter } from 'next/navigation'
 import { useId, useMemo, useState, useTransition } from 'react'
+import SortSelect from '../SortSelect'
+import { formatGhs } from '../sales-summary'
 import { approveOrganizer, reviewOrganizer, resendOrganizerApproval, setOrganizerFee, setOrganizerServiceFee } from './actions'
 
 export type OrganizerAdminRow = {
@@ -24,6 +26,24 @@ export type OrganizerAdminRow = {
   slug: string | null
   platform_fee_percent: number | null
   service_fee_percent: number | null
+  sales: { publishedEvents: number; ticketsSold: number; revenueCents: number } | null
+}
+
+type OrganizerSort = 'default' | 'joined' | 'revenue' | 'tickets' | 'events' | 'name' | 'fee'
+
+// Input is already in the tab's default order (sortOrganizers), which stays
+// the tie-break because Array.sort is stable.
+function sortOrganizerRows(rows: OrganizerAdminRow[], sort: OrganizerSort, tab: Tab, platformFeeDefault: number | null) {
+  const byDesc = (value: (row: OrganizerAdminRow) => number) => [...rows].sort((a, b) => value(b) - value(a))
+  switch (sort) {
+    case 'default': return rows
+    case 'joined': return [...rows].sort((a, b) => tab === 'pending' ? b.created_at.localeCompare(a.created_at) : a.created_at.localeCompare(b.created_at))
+    case 'revenue': return byDesc(row => row.sales?.revenueCents ?? 0)
+    case 'tickets': return byDesc(row => row.sales?.ticketsSold ?? 0)
+    case 'events': return byDesc(row => row.sales?.publishedEvents ?? 0)
+    case 'fee': return byDesc(row => row.platform_fee_percent ?? platformFeeDefault ?? -1)
+    case 'name': return [...rows].sort((a, b) => a.display_name.localeCompare(b.display_name, undefined, { sensitivity: 'base' }))
+  }
 }
 
 type FeeEditorProps = {
@@ -134,7 +154,17 @@ export default function OrganizersClient({ organizers, platformFeePercentDefault
   const [retry, setRetry] = useState(false)
   const [requestId, setRequestId] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
-  const visible = useMemo(() => sortOrganizers(organizers, tab), [organizers, tab])
+  const [sort, setSort] = useState<OrganizerSort>('default')
+  const visible = useMemo(() => sortOrganizerRows(sortOrganizers(organizers, tab), sort, tab, platformFeePercentDefault), [organizers, tab, sort, platformFeePercentDefault])
+  const sortOptions = [
+    ['default', tab === 'pending' ? 'Waiting longest' : 'Newest joined'],
+    ['joined', tab === 'pending' ? 'Newest joined' : 'Oldest joined'],
+    ['revenue', 'Revenue'],
+    ['tickets', 'Tickets sold'],
+    ['events', 'Published events'],
+    ['fee', 'Platform fee'],
+    ['name', 'Name'],
+  ] as const satisfies readonly (readonly [OrganizerSort, string])[]
   function open(organizer: OrganizerAdminRow, kind: 'approved' | 'needs_info' | 'declined') {
     setModal({ organizer, kind }); setPlatform(organizer.platform_fee_percent == null ? '' : String(organizer.platform_fee_percent)); setService(organizer.service_fee_percent == null ? '' : String(organizer.service_fee_percent)); setMessage(''); setError(''); setRetry(false); setRequestId(null)
   }
@@ -155,13 +185,13 @@ export default function OrganizersClient({ organizers, platformFeePercentDefault
     })
   }
   return <div className="space-y-5">
-    <div className="flex flex-wrap gap-2">{(['pending','approved','declined','all'] as Tab[]).map(item => <button key={item} type="button" onClick={() => setTab(item)} aria-pressed={tab === item} className={`rounded-full px-5 py-3 text-sm font-semibold capitalize ${tab === item ? 'bg-[#191917] text-white' : 'bg-white'}`}>{item} ({organizers.filter(row => item === 'all' || (item === 'pending' ? ['pending','needs_info'].includes(row.review_status) : row.review_status === item)).length})</button>)}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2">{(['pending','approved','declined','all'] as Tab[]).map(item => <button key={item} type="button" onClick={() => setTab(item)} aria-pressed={tab === item} className={`rounded-full px-5 py-3 text-sm font-semibold capitalize ${tab === item ? 'bg-[#191917] text-white' : 'bg-white'}`}>{item} ({organizers.filter(row => item === 'all' || (item === 'pending' ? ['pending','needs_info'].includes(row.review_status) : row.review_status === item)).length})</button>)}</div><SortSelect value={sort} options={sortOptions} onChange={setSort} /></div>
     {visible.length === 0 && <p className="create-card p-8 text-sm text-gray-500">No organizers in this view.</p>}
     {visible.map(organizer => {
       const application = organizer.application
       const waitingDays = Math.max(0, Math.floor((now - Date.parse(String(application?.submitted_at ?? organizer.created_at))) / 86400000))
       return <section key={organizer.id} className="create-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-sm font-bold">{initialsFor(organizer.display_name)}</span><div><h2 className="font-semibold">{organizer.display_name} <span className="ml-2 text-xs font-normal text-gray-500">{organizer.review_status === 'needs_info' ? 'Needs info' : organizer.review_status}</span></h2><p className="text-sm text-gray-500">{organizer.email}</p><p className="mt-1 text-xs text-gray-500">Joined {formatDate(organizer.created_at)}{!organizer.approved && organizer.review_status !== 'declined' ? ` · Waiting ${waitingDays} days` : ''}</p></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-sm font-bold">{initialsFor(organizer.display_name)}</span><div><h2 className="font-semibold">{organizer.display_name} <span className="ml-2 text-xs font-normal text-gray-500">{organizer.review_status === 'needs_info' ? 'Needs info' : organizer.review_status}</span></h2><p className="text-sm text-gray-500">{organizer.email}</p><p className="mt-1 text-xs text-gray-500">Joined {formatDate(organizer.created_at)}{!organizer.approved && organizer.review_status !== 'declined' ? ` · Waiting ${waitingDays} days` : ''}</p>{organizer.approved && organizer.sales && <p className="mt-0.5 text-xs tabular-nums text-gray-500">{organizer.sales.publishedEvents} published {organizer.sales.publishedEvents === 1 ? 'event' : 'events'} · {organizer.sales.ticketsSold.toLocaleString()} sold · {formatGhs(organizer.sales.revenueCents)} revenue</p>}</div></div>
         {!organizer.approved && <div className="flex flex-wrap gap-2"><button className="rounded-full bg-[#2e6fe6] px-4 py-2 text-sm font-semibold text-white" onClick={() => open(organizer,'approved')}>Approve</button><button disabled={!application} className="rounded-full border px-4 py-2 text-sm disabled:opacity-40" onClick={() => open(organizer,'needs_info')}>Needs info</button><button className="rounded-full border px-4 py-2 text-sm text-red-600" onClick={() => open(organizer,'declined')}>Decline</button></div>}</div>
         {organizer.approved && <div className="mt-5 flex flex-wrap gap-6"><FeeEditor organizer={organizer} label="Platform fee" feePercent={organizer.platform_fee_percent} defaultPercent={platformFeePercentDefault} saveAction={setOrganizerFee} helperText="Applies to new events." /><FeeEditor organizer={organizer} label="Service fee" feePercent={organizer.service_fee_percent} defaultPercent={serviceFeePercent} saveAction={setOrganizerServiceFee} helperText="Applies to new checkouts." /></div>}
         {!organizer.approved && <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold">Application, profile and drafts</summary><div className="mt-4 space-y-4 text-sm">
