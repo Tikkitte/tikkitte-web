@@ -503,11 +503,6 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
                     {ticket.price === 0 ? 'Free' : `GH₵ ${displayTicketPrice(ticket.id, ticket.price)}`}
                   </span>
                 </div>
-                {soldOut && (
-                  <span className="text-xs font-bold text-red-600 bg-red-50 px-2.5 py-0.5 rounded-full">
-                    SOLD OUT
-                  </span>
-                )}
                 {isLow && !unavailable && (
                   <span className="text-xs font-semibold text-amber-600">
                     {available} left
