@@ -28,7 +28,7 @@ export default function PosterFrame({ src, alt, sizes, className = '', priority,
   }
 
   return (
-    <div className={`relative overflow-hidden ${className}`}>
+    <div className={`relative isolate overflow-hidden ${className}`}>
       <Image
         src={src}
         alt=""

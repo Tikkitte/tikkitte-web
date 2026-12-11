@@ -22,7 +22,7 @@ export default function PosterFrameFill({ src, alt, sizes, className = '', prior
 
   return (
     <div
-      className={`relative overflow-hidden ${className}`}
+      className={`relative isolate overflow-hidden ${className}`}
       style={{ background: `linear-gradient(160deg, ${fillColor}, color-mix(in srgb, ${fillColor} 70%, black))` }}
     >
       <Image
