@@ -74,9 +74,9 @@ export default function PayoutSummary({ cancelled, eventId, eventName, eventDate
           )}
           {breakdown.partial_paid_cents !== 0 && <div className="flex items-center justify-between gap-4 py-1.5 text-[var(--tikkitte-ink-soft)]"><dt>Partial payouts paid</dt><dd>−{formatCents(breakdown.partial_paid_cents)}</dd></div>}
           {breakdown.partial_pending_cents !== 0 && <div className="flex items-center justify-between gap-4 py-1.5 text-[var(--tikkitte-ink-soft)]"><dt>Pending partial payout</dt><dd>−{formatCents(breakdown.partial_pending_cents)}</dd></div>}
-          <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-[var(--tikkitte-cream-border)] pt-3">
+          <div className="mt-2 border-t border-[var(--tikkitte-cream-border)] pt-3 text-center">
             <dt className="font-semibold">Available to request</dt>
-            <dd className="create-display text-[23px] tabular-nums">{formatCents(breakdown.net_cents < 0 && breakdown.partial_pending_cents > 0 ? 0 : breakdown.net_cents)}</dd>
+            <dd className="create-display mt-1.5 whitespace-nowrap text-[26px] tabular-nums">{formatCents(breakdown.net_cents < 0 && breakdown.partial_pending_cents > 0 ? 0 : breakdown.net_cents)}</dd>
           </div>
         </dl>
 
