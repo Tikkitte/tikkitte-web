@@ -76,7 +76,7 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
   useEffect(() => {
     if (!buyer.account) return
     setEmail(buyer.account.email)
-    setName(buyer.account.name || buyer.account.suggestedName)
+    setName(buyer.account.name)
     const savedPhone = normalizePhoneNumber(buyer.account.phone)
     if (savedPhone) {
       const split = splitInternationalInput(savedPhone, DEFAULT_PHONE_COUNTRY)

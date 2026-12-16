@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-export type CheckoutAccount = { id: string; email: string; name: string; suggestedName: string; phone: string }
+export type CheckoutAccount = { id: string; email: string; name: string; phone: string }
 
 export function useCheckoutAccount() {
   const [account, setAccount] = useState<CheckoutAccount | null>(null)
@@ -21,7 +21,7 @@ export function useCheckoutAccount() {
         if (user && !user.is_anonymous && user.email) {
           const { data: profile, error: profileError } = await supabase.from('user_profile').select('name, phone_number').eq('id', user.id).maybeSingle()
           if (profileError) throw profileError
-          if (active) setAccount({ id: user.id, email: user.email, name: profile?.name?.trim() ? profile.name : '', suggestedName: typeof user.user_metadata?.display_name === 'string' ? user.user_metadata.display_name : '', phone: profile?.phone_number ?? '' })
+          if (active) setAccount({ id: user.id, email: user.email, name: profile?.name?.trim() ? profile.name : '', phone: profile?.phone_number ?? '' })
         }
       } catch {
         if (active) setError('Could not load your account. Reload the page to try again.')

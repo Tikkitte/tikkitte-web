@@ -37,7 +37,7 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
   useEffect(() => {
     if (!buyer.account) return
     setEmail(buyer.account.email)
-    setName(buyer.account.name || buyer.account.suggestedName)
+    setName(buyer.account.name)
     const savedPhone = normalizePhoneNumber(buyer.account.phone)
     if (savedPhone) setPhone(savedPhone)
   }, [buyer.account])
