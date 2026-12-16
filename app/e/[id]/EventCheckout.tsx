@@ -1,5 +1,7 @@
 'use client'
 
+import { useCheckoutAccount, prepareAccountCheckout } from '@/lib/checkout-account'
+
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { rememberTrackingRef, resolveTrackingRef } from '@/lib/tracking-ref'
 import { createClient } from '@/lib/supabase/client'
@@ -70,6 +72,28 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
     isPhoneCountry(visitorCountry) ? visitorCountry : DEFAULT_PHONE_COUNTRY
   )
   const [name, setName] = useState('')
+  const buyer = useCheckoutAccount()
+  useEffect(() => {
+    if (!buyer.account) return
+    setEmail(buyer.account.email)
+    setName(buyer.account.name || buyer.account.suggestedName)
+    const savedPhone = normalizePhoneNumber(buyer.account.phone)
+    if (savedPhone) {
+      const split = splitInternationalInput(savedPhone, DEFAULT_PHONE_COUNTRY)
+      if (split) setPhoneCountry(split.country)
+      setPhone(split?.national ?? savedPhone)
+    }
+  }, [buyer.account])
+  const nameReadOnly = buyer.accountMode && !!buyer.account?.name
+  const useAnotherEmail = () => {
+    buyer.useGuest()
+    setEmail('')
+    setName('')
+    setConfirmEmail('')
+    setEmailSuggestion(null)
+    setKeptEmail(null)
+  }
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [promoInput, setPromoInput] = useState('')
@@ -131,7 +155,7 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
   // A suggestion the buyer hasn't explicitly resolved yet (via Use/Keep
   // below) — gates the Pay button. Re-typing back to a previously-kept
   // value still counts as resolved; typing anything else doesn't.
-  const unresolvedSuggestion = emailSuggestion && email !== keptEmail ? emailSuggestion : null
+  const unresolvedSuggestion = !buyer.accountMode && emailSuggestion && email !== keptEmail ? emailSuggestion : null
 
   const applyPromoCode = async () => {
     setPromoError(null)
@@ -200,7 +224,7 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
   }
 
   const handleCheckout = async () => {
-    if (loading) return
+    if (loading || !buyer.ready || buyer.error) return
     setError(null)
     setPriceNotice(null)
 
@@ -210,19 +234,25 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
       return
     }
 
+    const cleanName = sanitizeName(name)
+    if (buyer.accountMode && !cleanName) {
+      setError('Please enter your name.')
+      return
+    }
+
     // Recomputed fresh here rather than trusting emailSuggestion state: on
     // mobile, tapping Pay can fire the email field's blur (which sets that
     // state) and this submit handler in the same gesture, before the blur's
     // state update has rendered a disabled button. Compute independently so
     // that race can't slip an unresolved suggestion through.
     const liveSuggestion = suggestEmailDomain(email)
-    if (liveSuggestion && email !== keptEmail) {
+    if (!buyer.accountMode && liveSuggestion && email !== keptEmail) {
       setEmailSuggestion(liveSuggestion)
       setError('Please confirm your email address before continuing.')
       return
     }
 
-    if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+    if (!buyer.accountMode && email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
       setError('Email addresses do not match. Please re-enter to confirm.')
       return
     }
@@ -271,41 +301,46 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
     try {
       const supabase = createClient()
 
-      // 1. Anonymous auth
-      if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 1: signing in anonymously...')
-      const { data: anonData, error: anonErr } = await supabase.auth.signInAnonymously()
-      if (anonErr || !anonData.session || !anonData.user) {
-        if (process.env.NODE_ENV === 'development') console.error('[checkout] Anonymous auth failed:', anonErr)
-        setError(anonErr?.message || 'Unable to start checkout. Please try again.')
-        return
+      let freshToken: string
+      if (buyer.accountMode && buyer.account) {
+        freshToken = await prepareAccountCheckout(buyer.account, cleanName, acknowledgement ? acknowledgementMetadata(acknowledgement) : null)
+      } else {
+        // 1. Anonymous auth
+        if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 1: signing in anonymously...')
+        const { data: anonData, error: anonErr } = await supabase.auth.signInAnonymously()
+        if (anonErr || !anonData.session || !anonData.user) {
+          if (process.env.NODE_ENV === 'development') console.error('[checkout] Anonymous auth failed:', anonErr)
+          setError(anonErr?.message || 'Unable to start checkout. Please try again.')
+          return
+        }
+        if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 1 done. User:', anonData.user.id)
+
+        const userId = anonData.user.id
+        const accessToken = anonData.session.access_token
+
+        // 2. Attach email to anonymous user metadata
+        if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 2: updating user metadata...')
+        const { error: updateErr } = await supabase.auth.updateUser({
+          data: { email: validEmail, name: cleanName, is_guest: true, ...acknowledgementMetadata(acknowledgement) },
+        })
+        if (updateErr && process.env.NODE_ENV === 'development') console.error('[checkout] updateUser error:', updateErr)
+
+        // Refresh session so the new metadata is in the token
+        const { data: refreshed } = await supabase.auth.refreshSession()
+        freshToken = refreshed?.session?.access_token ?? accessToken
+        if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 2 done, token refreshed')
+
+        // 3. Create user profile
+        if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 3: upserting user profile...')
+        const { error: profileErr } = await supabase.from('user_profile').upsert({
+          id: userId,
+          email: validEmail,
+          name: cleanName,
+        })
+        if (profileErr && process.env.NODE_ENV === 'development') console.error('[checkout] profile upsert error:', profileErr)
+        if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 3 done')
+
       }
-      if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 1 done. User:', anonData.user.id)
-
-      const userId = anonData.user.id
-      const accessToken = anonData.session.access_token
-
-      // 2. Attach email to anonymous user metadata
-      if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 2: updating user metadata...')
-      const cleanName = sanitizeName(name)
-      const { error: updateErr } = await supabase.auth.updateUser({
-        data: { email: validEmail, name: cleanName, is_guest: true, ...acknowledgementMetadata(acknowledgement) },
-      })
-      if (updateErr && process.env.NODE_ENV === 'development') console.error('[checkout] updateUser error:', updateErr)
-
-      // Refresh session so the new metadata is in the token
-      const { data: refreshed } = await supabase.auth.refreshSession()
-      const freshToken = refreshed?.session?.access_token ?? accessToken
-      if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 2 done, token refreshed')
-
-      // 3. Create user profile
-      if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 3: upserting user profile...')
-      const { error: profileErr } = await supabase.from('user_profile').upsert({
-        id: userId,
-        email: validEmail,
-        name: cleanName,
-      })
-      if (profileErr && process.env.NODE_ENV === 'development') console.error('[checkout] profile upsert error:', profileErr)
-      if (process.env.NODE_ENV === 'development') console.log('[checkout] Step 3 done')
 
       // 4. Build ticket array matching edge function format (type integer, not UUID)
       const ticketsPayload = tickets
@@ -578,14 +613,17 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
               maxLength={254}
               placeholder="you@example.com"
               value={email}
+              readOnly={buyer.accountMode}
               onChange={(e) => {
                 setEmail(e.target.value)
                 setEmailSuggestion(null)
               }}
-              onBlur={() => setEmailSuggestion(suggestEmailDomain(email))}
+              onBlur={() => { if (!buyer.accountMode) setEmailSuggestion(suggestEmailDomain(email)) }}
               className="w-full rounded-lg border border-[#E4DFD1] bg-white px-4 py-2.5 text-sm text-[#191917] placeholder:text-[#8a887c] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#2565D0]"
             />
-            {unresolvedSuggestion ? (
+            {buyer.accountMode ? (
+              <p className="mt-1 text-xs text-[#5F5D54]">Buying as {buyer.account?.email}.{' '}<button type="button" onClick={useAnotherEmail} className="font-semibold text-[#2565D0] underline">Use another email</button></p>
+            ) : unresolvedSuggestion ? (
               <div className="mt-1.5 rounded-lg border border-[#2565D0]/25 bg-[#2565D0]/5 p-2.5">
                 <p className="mb-2 text-xs text-[#191917]">
                   Did you mean <span className="font-semibold">{unresolvedSuggestion}</span>?
@@ -616,7 +654,7 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
               </p>
             )}
           </div>
-          <div>
+          {!buyer.accountMode && <div>
             <label htmlFor="confirm-email" className="mb-1 block text-sm font-semibold text-[#191917]">
               Confirm email address <span className="text-red-500">*</span>
             </label>
@@ -632,7 +670,7 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
               autoComplete="off"
               className="w-full rounded-lg border border-[#E4DFD1] bg-white px-4 py-2.5 text-sm text-[#191917] placeholder:text-[#8a887c] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#2565D0]"
             />
-          </div>
+          </div>}
           <div>
             <label htmlFor="phone" className="mb-1 block text-sm font-semibold text-[#191917]">
               Phone number <span className="text-red-500">*</span>
@@ -686,14 +724,18 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
           </div>
           <div>
             <label htmlFor="name" className="mb-1 block text-sm font-semibold text-[#191917]">
-              Name <span className="font-normal text-[#8a887c]">(recommended)</span>
+              Name {buyer.accountMode
+                ? !nameReadOnly && <span className="text-red-500">*</span>
+                : <span className="font-normal text-[#8a887c]">(recommended)</span>}
             </label>
             <input
               id="name"
               type="text"
+              required={buyer.accountMode && !nameReadOnly}
               maxLength={100}
               placeholder="Your name"
               value={name}
+              readOnly={nameReadOnly}
               onChange={(e) => setName(e.target.value)}
               className="w-full rounded-lg border border-[#E4DFD1] bg-white px-4 py-2.5 text-sm text-[#191917] placeholder:text-[#8a887c] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#2565D0]"
             />
@@ -773,6 +815,8 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
         </div>
       )}
 
+      {buyer.error && <p role="alert" className="mb-3 text-sm text-red-600">{buyer.error}</p>}
+      {buyer.account && buyer.guest && <p className="mb-3 text-sm text-[#5F5D54]">Paying as a guest signs you out on this browser.</p>}
       {/* Checkout button */}
       <div className="sticky bottom-4">
         <OrderSummary
@@ -791,7 +835,7 @@ export default function EventCheckout({ trackingRef, eventId, eventSlug, tickets
         <button
           type="button"
           onClick={handleCheckout}
-          disabled={loading || totalTickets === 0 || allUnavailable || !!unresolvedSuggestion}
+          disabled={loading || !buyer.ready || !!buyer.error || totalTickets === 0 || allUnavailable || !!unresolvedSuggestion}
           className="w-full rounded-xl bg-[#2565D0] py-3.5 text-base font-semibold text-white shadow-sm transition-all hover:bg-[#1E56B5] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {loading ? (

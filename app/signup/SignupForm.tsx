@@ -54,7 +54,8 @@ export default function SignupForm() {
           An account with this email already exists.{' '}
           <Link href="/login" className="create-focus font-bold text-[var(--tikkitte-blue)] hover:underline">
             Sign in instead
-          </Link>
+          </Link>{' '}or{' '}
+          <Link href="/forgot-password" className="create-focus font-bold text-[var(--tikkitte-blue)] hover:underline">reset your password</Link>.
         </p>
       )}
 

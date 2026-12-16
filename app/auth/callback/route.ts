@@ -1,12 +1,6 @@
+import { safeNextPath } from '@/lib/safe-next-path'
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
-
-function safeNextPath(next: string | null): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('://')) {
-    return '/dashboard'
-  }
-  return next
-}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)

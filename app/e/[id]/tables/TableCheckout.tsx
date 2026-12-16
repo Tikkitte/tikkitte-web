@@ -1,7 +1,9 @@
 'use client'
 
+import { useCheckoutAccount, prepareAccountCheckout } from '@/lib/checkout-account'
+
 import { balanceTermsList, balanceDeadline, balanceMoney, formatBalanceDate, normalizeInstagram, sameBalanceTerms, validateBalanceCheckout, type BalanceTerms } from '@/lib/table-balance'
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { sanitizeName, validateEmail } from '@/lib/validation'
 import { normalizePhoneNumber, phoneErrorMessage, DEFAULT_PHONE_COUNTRY } from '@/lib/phone'
@@ -31,6 +33,21 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
   const [nickname, setNickname] = useState('')
   const [instagram, setInstagram] = useState('')
   const [name, setName] = useState('')
+  const buyer = useCheckoutAccount()
+  useEffect(() => {
+    if (!buyer.account) return
+    setEmail(buyer.account.email)
+    setName(buyer.account.name || buyer.account.suggestedName)
+    const savedPhone = normalizePhoneNumber(buyer.account.phone)
+    if (savedPhone) setPhone(savedPhone)
+  }, [buyer.account])
+  const nameReadOnly = buyer.accountMode && !!buyer.account?.name
+  const useAnotherEmail = () => {
+    buyer.useGuest()
+    setEmail('')
+    setName('')
+  }
+
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [loading, setLoading] = useState(false)
@@ -49,7 +66,7 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
   }
 
   const checkout = async () => {
-    if (inFlight.current) return
+    if (inFlight.current || !buyer.ready || buyer.error) return
     setError(null)
     const validEmail = validateEmail(email)
     const cleanName = sanitizeName(name)
@@ -72,34 +89,40 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
     onLoadingChange(true)
     try {
       const supabase = createClient()
-      const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously()
-      if (anonError || !anonData.session || !anonData.user) {
-        setError(anonError?.message || 'Unable to start checkout. Please try again.')
-        return
-      }
+      let accessToken: string
+      if (buyer.accountMode && buyer.account) {
+        accessToken = await prepareAccountCheckout(buyer.account, cleanName, acknowledgement ? acknowledgementMetadata(acknowledgement) : null, cleanPhone)
+      } else {
+        const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously()
+        if (anonError || !anonData.session || !anonData.user) {
+          setError(anonError?.message || 'Unable to start checkout. Please try again.')
+          return
+        }
 
-      const { error: metadataError } = await supabase.auth.updateUser({
-        data: { email: validEmail, name: cleanName, phone_number: cleanPhone, is_guest: true, ...acknowledgementMetadata(acknowledgement) },
-      })
-      if (metadataError) {
-        setError('Unable to save your checkout details. Please try again.')
-        return
-      }
-      const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession()
-      if (refreshError || !refreshed.session) {
-        setError('Your checkout session expired. Please try again.')
-        return
-      }
-      const accessToken = refreshed.session.access_token
-      const { error: profileError } = await supabase.from('user_profile').upsert({
-        id: anonData.user.id,
-        email: validEmail,
-        name: cleanName,
-        phone_number: cleanPhone,
-      })
-      if (profileError) {
-        setError('Unable to save your checkout details. Please try again.')
-        return
+        const { error: metadataError } = await supabase.auth.updateUser({
+          data: { email: validEmail, name: cleanName, phone_number: cleanPhone, is_guest: true, ...acknowledgementMetadata(acknowledgement) },
+        })
+        if (metadataError) {
+          setError('Unable to save your checkout details. Please try again.')
+          return
+        }
+        const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession()
+        if (refreshError || !refreshed.session) {
+          setError('Your checkout session expired. Please try again.')
+          return
+        }
+        accessToken = refreshed.session.access_token
+        const { error: profileError } = await supabase.from('user_profile').upsert({
+          id: anonData.user.id,
+          email: validEmail,
+          name: cleanName,
+          phone_number: cleanPhone,
+        })
+        if (profileError) {
+          setError('Unable to save your checkout details. Please try again.')
+          return
+        }
+
       }
 
       const quoteResponse = await fetch(`${FUNCTIONS_URL}/quote-table-payment`, {
@@ -178,12 +201,13 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
         <fieldset disabled={loading} className={styles.fields}>
           <div className={styles.field}>
             <label htmlFor={`${id}-name`}>Full name <span className="text-red-600" aria-hidden="true">*</span></label>
-            <input id={`${id}-name`} required className={styles.input} value={name} onChange={event => setName(event.target.value)} placeholder="Full name" autoComplete="name" />
+            <input id={`${id}-name`} required className={styles.input} value={name} readOnly={nameReadOnly} onChange={event => setName(event.target.value)} placeholder="Full name" autoComplete="name" />
           </div>
           <div className={styles.field}>
             <label htmlFor={`${id}-email`}>Email address <span className="text-red-600" aria-hidden="true">*</span></label>
-            <input id={`${id}-email`} required className={styles.input} value={email} onChange={event => setEmail(event.target.value)} placeholder="Email address" type="email" autoComplete="email" />
+            <input id={`${id}-email`} required className={styles.input} value={email} readOnly={buyer.accountMode} onChange={event => setEmail(event.target.value)} placeholder="Email address" type="email" autoComplete="email" />
           </div>
+          {buyer.accountMode && <p>Buying as {buyer.account?.email}.{' '}<button type="button" onClick={useAnotherEmail} className="font-semibold text-[#2565D0] underline">Use another email</button></p>}
           <div className={styles.field}>
             <label htmlFor={`${id}-phone`}>Phone number <span className="text-red-600" aria-hidden="true">*</span></label>
             <input id={`${id}-phone`} required className={styles.input} value={phone} onChange={event => setPhone(event.target.value)} placeholder="Phone number (or +country code)" type="tel" autoComplete="tel" maxLength={32} />
@@ -233,7 +257,9 @@ export default function TableCheckout({ packageDetails, terms, eventId, eventSlu
             <div className={styles.total}><dt>{terms ? 'Total today' : 'Total due now'}</dt><dd>{checkoutAmount(totalMinor)}</dd></div>
           </dl>
           {terms && <p className={styles.due}>Balance to {terms.payee} due by about {formatBalanceDate(balanceDeadline(Date.now(), terms))}.</p>}
-          <Button type="button" variant="primary" size="lg" onClick={checkout} disabled={loading} className={styles.pay}>
+          {buyer.error && <p role="alert" className="text-sm text-red-600">{buyer.error}</p>}
+          {buyer.account && buyer.guest && <p>Paying as a guest signs you out on this browser.</p>}
+          <Button type="button" variant="primary" size="lg" onClick={checkout} disabled={loading || !buyer.ready || !!buyer.error} className={styles.pay}>
             {loading ? 'Starting secure payment…' : `Pay ${checkoutAmount(totalMinor)}`}
           </Button>
         </div>
