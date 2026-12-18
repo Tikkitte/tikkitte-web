@@ -12,7 +12,7 @@ export default function LegalLayout({
   updated,
   children,
 }: {
-  doc: "terms" | "privacy" | "refunds";
+  doc: "terms" | "privacy" | "refunds" | "deletion";
   title: string;
   updated: string;
   children: React.ReactNode;

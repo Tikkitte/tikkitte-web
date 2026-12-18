@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import LegalLayout from "@/components/legal/LegalLayout";
 export const metadata: Metadata = {
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
 };
 export default function Page() {
   return (
-    <LegalLayout doc="privacy" title="Privacy Policy" updated="July 8, 2026">
+    <LegalLayout doc="privacy" title="Privacy Policy" updated="December 17, 2026">
       <div style={{ gap: "30px" }} className="flex flex-col">
         <p
           style={{
@@ -150,6 +151,14 @@ export default function Page() {
             You can request access to, correction of, or deletion of your
             personal data by contacting us at the address below. We will respond
             within a reasonable timeframe.
+          </p>
+        </section>
+        <section style={{ gap: "10px" }} className="flex flex-col">
+          <h2 className="m-0" style={{ fontSize: "21px", fontWeight: 700 }}>Deleting your account</h2>
+          <p className="m-0" style={{ lineHeight: 1.7 }}>
+            You can delete your account in the app or request deletion by email.
+            See <Link className="tkh-inlink" href="/delete-account">how to delete your account</Link> for
+            instructions and details about the order records we keep.
           </p>
         </section>
         <section style={{ gap: "10px" }} className="flex flex-col">
