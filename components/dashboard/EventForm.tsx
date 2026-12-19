@@ -4,6 +4,7 @@ import { isCancelledForOrganizer } from '@/lib/event-cancellation'
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { compressImage } from '@/lib/compress-image'
 import { useRouter } from 'next/navigation'
 import { Badge, Button, Eyebrow } from 'tikkitte-ui'
 import type { Event, Ticket } from '@/lib/types'
@@ -80,7 +81,7 @@ async function uploadEventImage(organizerId: string, file: File) {
   const supabase = createClient()
   const ext = file.name.split('.').pop()?.toLowerCase() ?? 'jpg'
   const path = `${organizerId}/${crypto.randomUUID()}.${ext}`
-  const { error } = await supabase.storage.from('event-images').upload(path, file, { contentType: file.type, upsert: true })
+  const { error } = await supabase.storage.from('event-images').upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: true })
   if (error) throw error
   return supabase.storage.from('event-images').getPublicUrl(path).data.publicUrl
 }
@@ -159,12 +160,16 @@ export default function EventForm({ event, tickets, organizerId, organizerApprov
   const saveDisabled = loading || imageUploading || previewUploading
 
   const uploadPoster = async (file: File) => {
-    const problem = imageFileError(file)
-    setImageError(problem)
-    if (problem) return
+    setImageError(null)
     setImageUploading(true)
     try {
-      setImageUrl(await uploadEventImage(organizerId, file))
+      const prepared = await compressImage(file, 'event')
+      const problem = imageFileError(prepared)
+      if (problem) {
+        setImageError(problem)
+        return
+      }
+      setImageUrl(await uploadEventImage(organizerId, prepared))
     } catch (uploadError) {
       setImageError('Image upload failed: ' + (uploadError instanceof Error ? uploadError.message : 'try again.'))
     } finally {
@@ -174,13 +179,18 @@ export default function EventForm({ event, tickets, organizerId, organizerApprov
 
   const addPreviewImages = async (files: File[]) => {
     if (files.length === 0) return
-    const problem = files.map(imageFileError).find(Boolean) ?? null
-    setMediaError(problem)
-    if (problem) return
+    setMediaError(null)
     setPreviewUploading(true)
     try {
+      const prepared: File[] = []
+      for (const file of files) prepared.push(await compressImage(file, 'event'))
+      const problem = prepared.map(imageFileError).find(Boolean) ?? null
+      if (problem) {
+        setMediaError(problem)
+        return
+      }
       const uploaded: string[] = []
-      for (const file of files) uploaded.push(await uploadEventImage(organizerId, file))
+      for (const file of prepared) uploaded.push(await uploadEventImage(organizerId, file))
       setPreviewImages(prev => [...prev, ...uploaded])
     } catch (uploadError) {
       setMediaError('Upload failed: ' + (uploadError instanceof Error ? uploadError.message : 'try again.'))

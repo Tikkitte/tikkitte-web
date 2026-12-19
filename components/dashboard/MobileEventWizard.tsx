@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { compressImage } from '@/lib/compress-image'
 import { FLOOR_PLAN_VENUES, getFloorPlanVenue, type FloorPlanVenueKey } from '@/lib/floor-plan-venues'
 
 type TicketDraft = {
@@ -93,7 +94,7 @@ export default function MobileEventWizard({ organizerId }: { organizerId: string
         const path = `${organizerId}/${crypto.randomUUID()}.${extension}`
         const { error: uploadError } = await supabase.storage
           .from('event-images')
-          .upload(path, image, { contentType: image.type, upsert: false })
+          .upload(path, image, { contentType: image.type, cacheControl: '31536000', upsert: false })
         if (uploadError) throw new Error('The image could not be uploaded. Try again.')
         imageUrl = supabase.storage.from('event-images').getPublicUrl(path).data.publicUrl
       }
@@ -173,9 +174,10 @@ export default function MobileEventWizard({ organizerId }: { organizerId: string
                 <label className="min-w-0"><span className="mb-2 block text-sm font-semibold">Starts</span><input type="time" value={time} onChange={(event) => setTime(event.target.value)} className={fieldClass} /></label>
               </div>
               <label className="block"><span className="mb-2 block text-sm font-semibold">Description <span className="font-normal text-[#89867c]">(optional)</span></span><textarea value={description} onChange={(event) => setDescription(event.target.value)} className={`${fieldClass} min-h-28 py-4`} placeholder="Tell people what to expect…" /></label>
-              <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (!file) return
+              <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={async (event) => {
+                const picked = event.target.files?.[0]
+                if (!picked) return
+                const file = await compressImage(picked, 'event')
                 const validationError = validateImage(file)
                 if (validationError) { setError(validationError); return }
                 setImage(file)

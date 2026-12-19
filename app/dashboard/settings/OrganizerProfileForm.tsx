@@ -1,6 +1,7 @@
 'use client'
 
 import { createClient } from '@/lib/supabase/client'
+import { compressImage } from '@/lib/compress-image'
 import { useRouter } from 'next/navigation'
 import { type ChangeEvent, type FormEvent, useRef, useState, useTransition } from 'react'
 import { updateOrganizerProfile } from './actions'
@@ -129,12 +130,13 @@ export default function OrganizerProfileForm({
   }
 
   const handleProfilePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
+    const picked = event.target.files?.[0]
+    if (!picked) return
 
     setMessage(null)
     setError(null)
 
+    const file = await compressImage(picked, 'logo')
     if (!file.type.startsWith('image/')) {
       setError('Choose an image file.')
       return
@@ -150,7 +152,7 @@ export default function OrganizerProfileForm({
     const path = `avatars/${organizerId}/${crypto.randomUUID()}.${ext}`
     const { error: uploadError } = await supabase.storage
       .from('event-images')
-      .upload(path, file, { contentType: file.type, upsert: false })
+      .upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false })
 
     if (uploadError) {
       setError('Upload failed. Try again.')
